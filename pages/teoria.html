@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guía Teórica y Sustentación | Sintetizador de Fourier</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+  <link rel="stylesheet" href="../css/components.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark">Σ</span>
+        <span>
+          <span class="brand-title">Sintetizador de Fourier</span>
+          <span class="brand-sub">Teoría de la Información y Sistemas de Comunicación</span>
+        </span>
+      </a>
+
+      <nav class="main-nav" aria-label="Navegación principal">
+        <a class="nav-link" href="../index.html">1. Sintetizador</a>
+        <a class="nav-link" href="modulacion.html">2. Modulación y Canal</a>
+        <a class="nav-link" href="partituras.html">3. Partituras y MIDI</a>
+        <a class="nav-link active" href="teoria.html">4. Guía Teórica</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-container">
+    <section class="page-hero">
+      <div>
+        <h1>Guía Teórica y Arquitectura del Proyecto</h1>
+        <p>
+          Resumen directo de las ecuaciones, conceptos de Teoría de la Información y módulos de código
+          implementados en este sintetizador multipágina.
+        </p>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <article class="panel theory-card">
+        <h3>1. Síntesis Aditiva mediante Series de Fourier</h3>
+        <p>
+          Cualquier señal periódica de frecuencia fundamental <code>f₀</code> puede descomponerse (o construirse)
+          como una suma ponderada de senos y cosenos armónicos:
+        </p>
+        <div class="formula-box">
+          x(t) = Σ_{k=1}^{16} [ aₖ cos(2π k f₀ t) + bₖ sin(2π k f₀ t) ]<br />
+          aₖ = Aₖ sin(φₖ) , &nbsp; bₖ = Aₖ cos(φₖ)
+        </div>
+        <ul class="theory-list">
+          <li><strong>Onda Cuadrada</strong>: solo armónicos impares con amplitud <code>1/k</code>.</li>
+          <li><strong>Diente de Sierra</strong>: todos los armónicos con amplitud <code>1/k</code> y alternancia de fase.</li>
+          <li><strong>Onda Triangular</strong>: solo impares con amplitud <code>1/k²</code>.</li>
+          <li><strong>Código fuente</strong>: <code>buildFourierCoefficients()</code> en <a href="../js/fourier-math.js">js/fourier-math.js</a>.</li>
+        </ul>
+      </article>
+
+      <article class="panel theory-card">
+        <h3>2. Conversión MIDI a Frecuencia (Escala Temperada)</h3>
+        <p>
+          Cada nota en una partitura o teclado se identifica con un código MIDI <code>m ∈ [0, 127]</code>.
+          Su frecuencia fundamental se calcula tomando <code>A4 = 440 Hz</code> (MIDI 69) como referencia:
+        </p>
+        <div class="formula-box">
+          f₀(m) = 440 · 2^((m - 69) / 12) &nbsp;[Hz]
+        </div>
+        <ul class="theory-list">
+          <li><strong>C4 (Do central)</strong> = MIDI 60 → <code>261.63 Hz</code>.</li>
+          <li><strong>Polifonía e Inspección por Nota</strong>: cada nota activa genera su propio oscilador y su propia gráfica <code>x(t)</code> en tiempo real.</li>
+          <li><strong>Código fuente</strong>: <code>midiToFreq()</code> y <code>sampleNoteWaveform()</code>.</li>
+        </ul>
+      </article>
+
+      <article class="panel theory-card">
+        <h3>3. Entropía Espectral de Shannon</h3>
+        <p>
+          Mide la incertidumbre o riqueza de información distribuida en el espectro de armónicos.
+          Normalizando la potencia de cada armónico <code>pₖ = Aₖ² / Σ Aⱼ²</code>:
+        </p>
+        <div class="formula-box">
+          H = - Σ_{k=1}^{16} pₖ · log₂(pₖ) &nbsp;[bits]
+        </div>
+        <ul class="theory-list">
+          <li><strong>Senoide pura</strong>: <code>H = 0 bits</code> (toda la energía concentrada en <code>k=1</code>).</li>
+          <li><strong>Espectro plano (16 armónicos iguales)</strong>: <code>H = log₂(16) = 4.00 bits</code>.</li>
+        </ul>
+      </article>
+
+      <article class="panel theory-card">
+        <h3>4. Canal de Comunicación: Shannon, Nyquist y PCM</h3>
+        <p>
+          En la página <a href="modulacion.html#canal">Modulación y Canal</a> simulamos las limitaciones físicas de un sistema de comunicación:
+        </p>
+        <div class="formula-box">
+          C = B · log₂(1 + SNR) &nbsp;[bits/s] &nbsp;(Teorema de Shannon-Hartley)<br />
+          fₛ ≥ 2 · f_max &nbsp;(Criterio de Nyquist; si no se cumple ocurre Aliasing)<br />
+          SQNR ≈ 6.02·n + 1.76 &nbsp;[dB] &nbsp;(Cuantización PCM de n bits)
+        </div>
+        <ul class="theory-list">
+          <li><strong>Ruido AWGN</strong>: inyecta ruido blanco gaussiano según el SNR en decibelios.</li>
+          <li><strong>Submuestreo</strong>: al bajar <code>fₛ</code> por debajo de <code>2 · f_max</code>, las tarjetas de nota muestran la alerta <strong>ALIASING</strong>.</li>
+        </ul>
+      </article>
+
+      <article class="panel theory-card">
+        <h3>5. Modulaciones AM, FM, PM y Regla de Carson</h3>
+        <p>
+          La señal portadora de Fourier puede modularse en tres dominios distintos:
+        </p>
+        <div class="formula-box">
+          AM: y(t) = x(t) · [1 + m · mod(t)] / (1 + m)<br />
+          FM: f_inst(t) = f₀ + β · fₘ · mod(t) , &nbsp; BW_Carson = 2·fₘ·(β + 1)<br />
+          PM: φ_inst(t) = φ₀ + Δφ · mod(t)
+        </div>
+        <p>
+          Además se incluye un <strong>LFO global</strong> (vibrato, trémolo o wah) y una envolvente <strong>ADSR</strong> completa.
+        </p>
+      </article>
+
+      <article class="panel theory-card">
+        <h3>6. Arquitectura Multipágina (Fácil de Explicar)</h3>
+        <p>
+          El proyecto evita frameworks complejos y SPA: cada vista es un archivo HTML independiente que comparte el estado mediante <code>localStorage</code>:
+        </p>
+        <ul class="theory-list">
+          <li><code>index.html</code> + <code>js/page-synth.js</code>: Banco de 16 armónicos, osciloscopio, FFT y ondas por nota.</li>
+          <li><code>pages/modulacion.html</code> + <code>js/page-modulation.js</code>: AM, FM, PM, ADSR, LFO, Filtro y Canal AWGN/PCM/Nyquist.</li>
+          <li><code>pages/partituras.html</code> + <code>js/page-score.js</code>: Carga de <code>.mid</code>, códigos MIDI y <code>.abc</code>, Piano Roll y exportación <code>.wav</code>.</li>
+          <li><code>js/fourier-math.js</code>, <code>js/audio-engine.js</code>, <code>js/score-parser.js</code>, <code>js/visualizers.js</code>: Módulos ES puros y desacoplados.</li>
+        </ul>
+      </article>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>Sintetizador de Fourier — Guía Teórica</span>
+    <span><a href="../index.html">← Volver al Sintetizador</a></span>
+  </footer>
+</body>
+</html>

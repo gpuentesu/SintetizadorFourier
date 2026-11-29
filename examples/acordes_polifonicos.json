@@ -1,0 +1,15 @@
+{
+  "title": "Ejemplo Polifónico de Fourier",
+  "bpm": 120,
+  "notes": [
+    { "midi": 60, "start": 0.0, "duration": 0.9, "velocity": 0.85 },
+    { "midi": 64, "start": 0.0, "duration": 0.9, "velocity": 0.80 },
+    { "midi": 67, "start": 0.0, "duration": 0.9, "velocity": 0.80 },
+    { "midi": 65, "start": 1.0, "duration": 0.9, "velocity": 0.85 },
+    { "midi": 69, "start": 1.0, "duration": 0.9, "velocity": 0.80 },
+    { "midi": 72, "start": 1.0, "duration": 0.9, "velocity": 0.80 },
+    { "midi": 67, "start": 2.0, "duration": 1.2, "velocity": 0.90 },
+    { "midi": 71, "start": 2.0, "duration": 1.2, "velocity": 0.82 },
+    { "midi": 74, "start": 2.0, "duration": 1.2, "velocity": 0.82 }
+  ]
+}

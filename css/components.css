@@ -1,0 +1,398 @@
+/* ==========================================================================
+   Componentes Especializados — Sintetizador de Fourier
+   ========================================================================== */
+
+/* ---------------- Canvases de Visualización ---------------- */
+
+.canvas-frame {
+  position: relative;
+  width: 100%;
+  background: #050912;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.canvas-frame canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.canvas-tall {
+  height: 220px;
+}
+
+.canvas-medium {
+  height: 175px;
+}
+
+.canvas-short {
+  height: 130px;
+}
+
+.canvas-pianoroll {
+  height: 240px;
+}
+
+.canvas-overlay-tag {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  background: rgba(7, 11, 20, 0.78);
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  pointer-events: none;
+}
+
+/* ---------------- Banco de Armónicos de Fourier ---------------- */
+
+.harmonics-grid {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(46px, 1fr));
+  gap: 0.45rem;
+  overflow-x: auto;
+  padding-bottom: 0.4rem;
+}
+
+.harmonic-col {
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.3rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  transition: border-color 0.15s ease;
+}
+
+.harmonic-col.active {
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.harmonic-col.muted {
+  opacity: 0.42;
+}
+
+.harmonic-index {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-cyan);
+  cursor: pointer;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.harmonic-slider-wrap {
+  height: 108px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.harmonic-amp {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  height: 100px;
+  width: 20px;
+  margin: 0;
+  accent-color: var(--accent-cyan);
+}
+
+.harmonic-amp-val {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-primary);
+}
+
+.harmonic-phase {
+  width: 100%;
+  accent-color: var(--accent-violet);
+}
+
+.harmonic-phase-val {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: var(--accent-violet);
+}
+
+/* ---------------- Tarjetas de Ondas Individuales por Nota ---------------- */
+
+.note-waves-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 0.9rem;
+}
+
+.note-wave-card {
+  background: linear-gradient(180deg, rgba(10, 16, 29, 0.96), rgba(7, 11, 20, 0.98));
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  border-radius: var(--radius-md);
+  padding: 0.8rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.2s ease, transform 0.15s ease;
+}
+
+.note-wave-card.sounding {
+  border-color: var(--accent-emerald);
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.18);
+}
+
+.note-wave-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.note-wave-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.note-pill {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: #fff;
+  background: linear-gradient(135deg, #0284c7, #6366f1);
+  padding: 0.18rem 0.55rem;
+  border-radius: 6px;
+}
+
+.note-meta {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.note-wave-canvases {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 0.5rem;
+}
+
+.note-wave-canvas-box {
+  height: 92px;
+  background: #04070e;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  overflow: hidden;
+  position: relative;
+}
+
+.note-wave-canvas-box canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.note-wave-footer {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.empty-state {
+  text-align: center;
+  padding: 1.75rem 1rem;
+  color: var(--text-secondary);
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: rgba(10, 16, 29, 0.45);
+}
+
+/* ---------------- Teclado Piano Interactivo ---------------- */
+
+.piano-wrapper {
+  overflow-x: auto;
+  padding: 0.5rem 0 0.25rem;
+}
+
+.piano-keyboard {
+  position: relative;
+  display: flex;
+  height: 162px;
+  min-width: 780px;
+  user-select: none;
+  touch-action: none;
+}
+
+.piano-key-white {
+  position: relative;
+  flex: 1;
+  background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 92%, #cbd5e1 100%);
+  border: 1px solid #1e293b;
+  border-radius: 0 0 8px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding-bottom: 8px;
+  cursor: pointer;
+  z-index: 1;
+  transition: background 0.08s ease, transform 0.06s ease;
+}
+
+.piano-key-white:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%);
+}
+
+.piano-key-white.active {
+  background: linear-gradient(180deg, #bae6fd 0%, #38bdf8 100%);
+  transform: translateY(2px);
+}
+
+.piano-key-black {
+  position: absolute;
+  top: 0;
+  width: 3.1%;
+  height: 61%;
+  background: linear-gradient(180deg, #1e293b 0%, #090d16 100%);
+  border: 1px solid #020617;
+  border-radius: 0 0 6px 6px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding-bottom: 6px;
+  cursor: pointer;
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.55);
+  transition: background 0.08s ease, transform 0.06s ease;
+}
+
+.piano-key-black:hover {
+  background: linear-gradient(180deg, #334155 0%, #0f172a 100%);
+}
+
+.piano-key-black.active {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  transform: translateY(2px);
+}
+
+.key-note-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #334155;
+  pointer-events: none;
+}
+
+.piano-key-black .key-note-label {
+  color: #cbd5e1;
+  font-size: 0.6rem;
+}
+
+.key-kbd-hint {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: #64748b;
+  margin-top: 2px;
+  pointer-events: none;
+}
+
+.piano-key-black .key-kbd-hint {
+  color: #94a3b8;
+}
+
+/* ---------------- Zona de Carga de Archivos (MIDI / Partituras) ---------------- */
+
+.drop-zone {
+  border: 2px dashed rgba(56, 189, 248, 0.4);
+  border-radius: var(--radius-md);
+  background: rgba(56, 189, 248, 0.04);
+  padding: 1.5rem 1rem;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.drop-zone:hover,
+.drop-zone.drag-over {
+  border-color: var(--accent-cyan);
+  background: rgba(56, 189, 248, 0.11);
+}
+
+.drop-zone-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+}
+
+.drop-zone-sub {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-top: 0.3rem;
+}
+
+/* ---------------- Tabla de Eventos MIDI ---------------- */
+
+.table-scroll {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+
+.data-table th,
+.data-table td {
+  padding: 0.45rem 0.65rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.data-table th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-panel-alt);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.data-table tr.playing-row {
+  background: rgba(52, 211, 153, 0.16);
+}
+
+/* ---------------- Página de Teoría ---------------- */
+
+.theory-card h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+  color: var(--accent-cyan);
+}
+
+.theory-card p {
+  margin: 0.4rem 0 0.75rem;
+  color: var(--text-secondary);
+}
+
+.theory-list {
+  margin: 0.4rem 0;
+  padding-left: 1.2rem;
+  color: var(--text-secondary);
+}
+
+.theory-list li {
+  margin-bottom: 0.35rem;
+}

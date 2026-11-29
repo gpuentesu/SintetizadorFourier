@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Modulación y Canal de Comunicación | Sintetizador de Fourier</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+  <link rel="stylesheet" href="../css/components.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark">Σ</span>
+        <span>
+          <span class="brand-title">Sintetizador de Fourier</span>
+          <span class="brand-sub">Teoría de la Información y Sistemas de Comunicación</span>
+        </span>
+      </a>
+
+      <nav class="main-nav" aria-label="Navegación principal">
+        <a class="nav-link" href="../index.html">1. Sintetizador</a>
+        <a class="nav-link active" href="modulacion.html">2. Modulación y Canal</a>
+        <a class="nav-link" href="partituras.html">3. Partituras y MIDI</a>
+        <a class="nav-link" href="teoria.html">4. Guía Teórica</a>
+      </nav>
+
+      <div class="header-actions">
+        <button id="btnTestNote" type="button" class="btn btn-emerald btn-sm">Probar Nota (A4 = 440 Hz)</button>
+        <button id="btnStopTest" type="button" class="btn btn-danger btn-sm">Detener</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-container">
+    <section class="page-hero">
+      <div>
+        <h1>Centro de Modulación y Canal de Comunicación</h1>
+        <p>
+          Modula la señal de Fourier en amplitud (AM), frecuencia (FM), fase (PM), envolvente ADSR, LFO y filtro.
+          Simula un canal real con ruido AWGN, cuantización PCM y submuestreo (Nyquist / Aliasing).
+        </p>
+      </div>
+      <span class="badge emerald">Guardado automático compartido con todas las páginas</span>
+    </section>
+
+    <!-- Osciloscopio de Prueba + Curva de Shannon -->
+    <section class="grid-2">
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Forma de Onda Resultante (A4 = 440 Hz)</h2>
+            <p class="panel-subtitle">Refleja al instante Fourier + AM + FM + PM + PCM + Nyquist + AWGN</p>
+          </div>
+          <span class="badge" id="badgeModSummary">Vista en vivo</span>
+        </div>
+        <div class="canvas-frame canvas-medium">
+          <canvas id="modPreviewCanvas"></canvas>
+          <span class="canvas-overlay-tag">Señal Modulada + Canal</span>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Capacidad de Canal de Shannon-Hartley</h2>
+            <p class="panel-subtitle">C = B · log₂(1 + SNR) en función de la relación señal-ruido</p>
+          </div>
+          <span class="badge violet" id="badgeShannonCap">C = 0 kbps</span>
+        </div>
+        <div class="canvas-frame canvas-medium">
+          <canvas id="shannonCanvas"></canvas>
+          <span class="canvas-overlay-tag">C(SNR)</span>
+        </div>
+      </article>
+    </section>
+
+    <!-- Envolvente ADSR y Filtro Biquad -->
+    <section class="grid-2">
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Envolvente Temporal ADSR</h2>
+            <p class="panel-subtitle">Controla la dinámica de ataque, decaimiento, sostenimiento y liberación</p>
+          </div>
+        </div>
+        <div class="canvas-frame canvas-short" style="margin-bottom:0.85rem;">
+          <canvas id="adsrCanvas"></canvas>
+        </div>
+        <div class="grid-2">
+          <div class="control-row">
+            <label class="control-label">Attack (s) <span class="control-value" id="valAttack">0.03s</span></label>
+            <input id="rangeAttack" type="range" min="0.005" max="1.5" step="0.005" />
+          </div>
+          <div class="control-row">
+            <label class="control-label">Decay (s) <span class="control-value" id="valDecay">0.16s</span></label>
+            <input id="rangeDecay" type="range" min="0.01" max="1.5" step="0.01" />
+          </div>
+          <div class="control-row">
+            <label class="control-label">Sustain (nivel) <span class="control-value" id="valSustain">72%</span></label>
+            <input id="rangeSustain" type="range" min="0.02" max="1" step="0.01" />
+          </div>
+          <div class="control-row">
+            <label class="control-label">Release (s) <span class="control-value" id="valRelease">0.28s</span></label>
+            <input id="rangeRelease" type="range" min="0.02" max="2.5" step="0.01" />
+          </div>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Filtro Espectral y LFO Global</h2>
+            <p class="panel-subtitle">Limita el ancho de banda B del canal y aplica oscilación de baja frecuencia</p>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label class="toggle-label" style="margin-bottom:0.65rem;">
+              <input id="chkFilterEnabled" type="checkbox" />
+              Activar Filtro Biquad
+            </label>
+            <div class="control-row">
+              <label class="control-label">Tipo de Filtro</label>
+              <select id="selectFilterType">
+                <option value="lowpass">Pasa-Bajas (LPF)</option>
+                <option value="highpass">Pasa-Altas (HPF)</option>
+                <option value="bandpass">Pasa-Banda (BPF)</option>
+                <option value="notch">Rechaza-Banda (Notch)</option>
+              </select>
+            </div>
+            <div class="control-row">
+              <label class="control-label">Frecuencia de Corte (fc) <span class="control-value" id="valFilterCutoff">8500 Hz</span></label>
+              <input id="rangeFilterCutoff" type="range" min="80" max="14000" step="20" />
+            </div>
+            <div class="control-row">
+              <label class="control-label">Resonancia (Q) <span class="control-value" id="valFilterQ">1.2</span></label>
+              <input id="rangeFilterQ" type="range" min="0.3" max="15" step="0.1" />
+            </div>
+          </div>
+
+          <div>
+            <label class="toggle-label" style="margin-bottom:0.65rem;">
+              <input id="chkLfoEnabled" type="checkbox" />
+              Activar LFO Global
+            </label>
+            <div class="control-row">
+              <label class="control-label">Destino del LFO</label>
+              <select id="selectLfoTarget">
+                <option value="pitch">Frecuencia (Vibrato)</option>
+                <option value="amp">Amplitud (Trémolo)</option>
+                <option value="filter">Corte del Filtro (Wah)</option>
+              </select>
+            </div>
+            <div class="control-row">
+              <label class="control-label">Forma de Onda LFO</label>
+              <select id="selectLfoWave">
+                <option value="sine">Senoidal</option>
+                <option value="triangle">Triangular</option>
+                <option value="square">Cuadrada</option>
+                <option value="sawtooth">Diente de Sierra</option>
+              </select>
+            </div>
+            <div class="control-row">
+              <label class="control-label">Frecuencia LFO <span class="control-value" id="valLfoRate">5.0 Hz</span></label>
+              <input id="rangeLfoRate" type="range" min="0.2" max="25" step="0.1" />
+            </div>
+            <div class="control-row">
+              <label class="control-label">Profundidad LFO <span class="control-value" id="valLfoDepth">18</span></label>
+              <input id="rangeLfoDepth" type="range" min="0" max="100" step="1" />
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Modulaciones AM, FM y PM -->
+    <section class="grid-3">
+      <!-- AM -->
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Modulación AM</h2>
+            <p class="panel-subtitle">y(t) = x(t)·[1 + m·cos(2π fₘ t)]</p>
+          </div>
+          <label class="toggle-label">
+            <input id="chkAmEnabled" type="checkbox" /> Activar
+          </label>
+        </div>
+        <div class="control-row">
+          <label class="control-label">Onda Moduladora</label>
+          <select id="selectAmWave">
+            <option value="sine">Senoidal</option>
+            <option value="triangle">Triangular</option>
+            <option value="square">Cuadrada</option>
+            <option value="sawtooth">Diente de Sierra</option>
+          </select>
+        </div>
+        <label class="toggle-label" style="margin-bottom:0.65rem;">
+          <input id="chkAmRatio" type="checkbox" /> Usar Ratio respecto a f₀
+        </label>
+        <div class="control-row" id="rowAmFreq">
+          <label class="control-label">Frecuencia fₘ <span class="control-value" id="valAmFreq">8 Hz</span></label>
+          <input id="rangeAmFreq" type="range" min="1" max="500" step="1" />
+        </div>
+        <div class="control-row" id="rowAmRatio" style="display:none;">
+          <label class="control-label">Ratio fₘ / f₀ <span class="control-value" id="valAmRatio">0.50</span></label>
+          <input id="rangeAmRatio" type="range" min="0.1" max="6" step="0.05" />
+        </div>
+        <div class="control-row">
+          <label class="control-label">Índice de Modulación (m) <span class="control-value" id="valAmDepth">0.55</span></label>
+          <input id="rangeAmDepth" type="range" min="0" max="1" step="0.01" />
+        </div>
+      </article>
+
+      <!-- FM -->
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Modulación FM</h2>
+            <p class="panel-subtitle">BW Carson = 2·fₘ·(β + 1)</p>
+          </div>
+          <label class="toggle-label">
+            <input id="chkFmEnabled" type="checkbox" /> Activar
+          </label>
+        </div>
+        <div class="control-row">
+          <label class="control-label">Onda Moduladora</label>
+          <select id="selectFmWave">
+            <option value="sine">Senoidal</option>
+            <option value="triangle">Triangular</option>
+            <option value="square">Cuadrada</option>
+            <option value="sawtooth">Diente de Sierra</option>
+          </select>
+        </div>
+        <label class="toggle-label" style="margin-bottom:0.65rem;">
+          <input id="chkFmRatio" type="checkbox" /> Usar Ratio Armónico (C:M)
+        </label>
+        <div class="control-row" id="rowFmFreq">
+          <label class="control-label">Frecuencia fₘ <span class="control-value" id="valFmFreq">220 Hz</span></label>
+          <input id="rangeFmFreq" type="range" min="1" max="1500" step="1" />
+        </div>
+        <div class="control-row" id="rowFmRatio">
+          <label class="control-label">Ratio fₘ / f₀ <span class="control-value" id="valFmRatio">2.00</span></label>
+          <input id="rangeFmRatio" type="range" min="0.25" max="8" step="0.05" />
+        </div>
+        <div class="control-row">
+          <label class="control-label">Índice FM (β) <span class="control-value" id="valFmIndex">1.8</span></label>
+          <input id="rangeFmIndex" type="range" min="0" max="12" step="0.1" />
+        </div>
+        <div class="metric-hint" id="hintCarsonBw">Ancho de banda Carson (A4): —</div>
+      </article>
+
+      <!-- PM -->
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Modulación PM (Fase)</h2>
+            <p class="panel-subtitle">φ(t) = Δφ · m(t)</p>
+          </div>
+          <label class="toggle-label">
+            <input id="chkPmEnabled" type="checkbox" /> Activar
+          </label>
+        </div>
+        <div class="control-row">
+          <label class="control-label">Onda Moduladora</label>
+          <select id="selectPmWave">
+            <option value="sine">Senoidal</option>
+            <option value="triangle">Triangular</option>
+            <option value="square">Cuadrada</option>
+            <option value="sawtooth">Diente de Sierra</option>
+          </select>
+        </div>
+        <label class="toggle-label" style="margin-bottom:0.65rem;">
+          <input id="chkPmRatio" type="checkbox" /> Usar Ratio respecto a f₀
+        </label>
+        <div class="control-row" id="rowPmFreq">
+          <label class="control-label">Frecuencia fₚₘ <span class="control-value" id="valPmFreq">110 Hz</span></label>
+          <input id="rangePmFreq" type="range" min="1" max="1200" step="1" />
+        </div>
+        <div class="control-row" id="rowPmRatio">
+          <label class="control-label">Ratio fₚₘ / f₀ <span class="control-value" id="valPmRatio">1.50</span></label>
+          <input id="rangePmRatio" type="range" min="0.25" max="8" step="0.05" />
+        </div>
+        <div class="control-row">
+          <label class="control-label">Desviación de Fase (Δφ rad) <span class="control-value" id="valPmDev">1.2</span></label>
+          <input id="rangePmDev" type="range" min="0" max="8" step="0.1" />
+        </div>
+      </article>
+    </section>
+
+    <!-- Canal de Comunicación -->
+    <section class="panel" id="canal">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Simulador de Canal de Comunicación (Teoría de la Información)</h2>
+          <p class="panel-subtitle">Experimenta en tiempo real con Ruido AWGN, Cuantización PCM (SQNR) y Submuestreo (Nyquist / Aliasing)</p>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="metric-card">
+          <label class="toggle-label" style="margin-bottom:0.6rem;">
+            <input id="chkAwgnEnabled" type="checkbox" />
+            <strong>Ruido Blanco Gaussiano (AWGN)</strong>
+          </label>
+          <div class="control-row">
+            <label class="control-label">Relación Señal/Ruido (SNR) <span class="control-value" id="valSnrDb">22 dB</span></label>
+            <input id="rangeSnrDb" type="range" min="-5" max="50" step="1" />
+          </div>
+          <div class="metric-hint" id="hintAwgn">Capacidad Shannon: —</div>
+        </div>
+
+        <div class="metric-card">
+          <label class="toggle-label" style="margin-bottom:0.6rem;">
+            <input id="chkQuantizeEnabled" type="checkbox" />
+            <strong>Cuantización Digital PCM</strong>
+          </label>
+          <div class="control-row">
+            <label class="control-label">Resolución (bits/muestra) <span class="control-value" id="valBits">6 bits</span></label>
+            <input id="rangeBits" type="range" min="2" max="16" step="1" />
+          </div>
+          <div class="metric-hint" id="hintSqnr">SQNR = 6.02n + 1.76 = 37.88 dB</div>
+        </div>
+
+        <div class="metric-card">
+          <label class="toggle-label" style="margin-bottom:0.6rem;">
+            <input id="chkSampleRateEnabled" type="checkbox" />
+            <strong>Submuestreo (Nyquist / Aliasing)</strong>
+          </label>
+          <div class="control-row">
+            <label class="control-label">Frecuencia de Muestreo (fₛ) <span class="control-value" id="valSampleRate">8000 Hz</span></label>
+            <input id="rangeSampleRate" type="range" min="1000" max="44100" step="250" />
+          </div>
+          <div class="metric-hint" id="hintNyquist">Frecuencia de Nyquist (fₛ/2): 4000 Hz</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>Sintetizador de Fourier — Módulo de Modulación y Canal</span>
+    <span><a href="../index.html">← Volver al Sintetizador</a> · <a href="partituras.html">Ir a Partituras y MIDI →</a></span>
+  </footer>
+
+  <script type="module" src="../js/page-modulation.js"></script>
+</body>
+</html>

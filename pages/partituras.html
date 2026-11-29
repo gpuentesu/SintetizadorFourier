@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Partituras y Códigos MIDI | Sintetizador de Fourier</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+  <link rel="stylesheet" href="../css/components.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark">Σ</span>
+        <span>
+          <span class="brand-title">Sintetizador de Fourier</span>
+          <span class="brand-sub">Teoría de la Información y Sistemas de Comunicación</span>
+        </span>
+      </a>
+
+      <nav class="main-nav" aria-label="Navegación principal">
+        <a class="nav-link" href="../index.html">1. Sintetizador</a>
+        <a class="nav-link" href="modulacion.html">2. Modulación y Canal</a>
+        <a class="nav-link active" href="partituras.html">3. Partituras y MIDI</a>
+        <a class="nav-link" href="teoria.html">4. Guía Teórica</a>
+      </nav>
+
+      <div class="header-actions">
+        <button id="btnExportWav" type="button" class="btn btn-sm">Exportar Audio (.wav)</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-container">
+    <section class="page-hero">
+      <div>
+        <h1>Secuenciador de Partituras y Códigos MIDI</h1>
+        <p>
+          Carga archivos binarios <code>.mid / .midi</code>, listas de códigos MIDI (<code>.txt / .csv / .json</code>) o partituras
+          en notación <code>.abc</code>. Mientras se reproduce, cada nota despliega su propia onda individual de Fourier.
+        </p>
+      </div>
+      <div class="btn-group" id="exampleButtons"></div>
+    </section>
+
+    <!-- Carga de Archivo + Editor de Códigos MIDI / Partitura -->
+    <section class="grid-asym">
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Cargar Archivo de Partitura o Códigos MIDI</h2>
+            <p class="panel-subtitle">Soporta: .mid, .midi, .txt, .csv, .json, .abc</p>
+          </div>
+          <span class="badge" id="badgeScoreFormat">Sin cargar</span>
+        </div>
+
+        <div id="dropZone" class="drop-zone">
+          <div class="drop-zone-title">Arrastra aquí tu archivo MIDI o partitura, o haz clic para seleccionar</div>
+          <div class="drop-zone-sub">
+            Ejemplos válidos: <code>cancion.mid</code> · <code>60 64 67 72</code> · <code>C4:0.5 E4:0.5 G4:1.0</code> · Notación ABC
+          </div>
+          <input id="fileInput" type="file" accept=".mid,.midi,.txt,.csv,.json,.abc" hidden />
+        </div>
+
+        <div class="control-row" style="margin-top:0.9rem;">
+          <label class="control-label">
+            Editor directo de Códigos MIDI / Partitura ABC / JSON
+            <button id="btnParseEditor" type="button" class="btn btn-primary btn-sm">Aplicar Texto</button>
+          </label>
+          <textarea id="scoreEditor" rows="7" placeholder="Escribe códigos MIDI (ej: 60 64 67 72) o pega una partitura ABC / JSON..."></textarea>
+        </div>
+        <div id="parseStatus" class="metric-hint"></div>
+      </article>
+
+      <!-- Controles de Reproducción + Métricas -->
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Transporte y Parámetros</h2>
+            <p class="panel-subtitle" id="scoreTitle">Ninguna partitura cargada</p>
+          </div>
+          <span class="badge emerald" id="badgePlayTime">0.00s / 0.00s</span>
+        </div>
+
+        <div class="btn-group" style="margin-bottom:1rem;">
+          <button id="btnPlay" type="button" class="btn btn-primary">▶ Reproducir</button>
+          <button id="btnPause" type="button" class="btn">⏸ Pausar</button>
+          <button id="btnStop" type="button" class="btn btn-danger">⏹ Detener</button>
+          <label class="toggle-label" style="margin-left:0.5rem;">
+            <input id="chkLoop" type="checkbox" /> Bucle (Loop)
+          </label>
+        </div>
+
+        <div class="control-row">
+          <label class="control-label">Velocidad (Tempo) <span class="control-value" id="valTempoScale">100%</span></label>
+          <input id="rangeTempoScale" type="range" min="0.4" max="2.0" step="0.05" value="1" />
+        </div>
+
+        <div class="metrics-strip" style="margin-top:0.85rem;">
+          <div class="metric-card">
+            <div class="metric-label">Notas Totales</div>
+            <div class="metric-value" id="metricTotalNotes">0</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Rango MIDI</div>
+            <div class="metric-value" id="metricMidiRange">—</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Duración</div>
+            <div class="metric-value" id="metricDuration">0.0s</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Tempo Base</div>
+            <div class="metric-value" id="metricBpm">120 BPM</div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Piano Roll + Osciloscopio Maestro -->
+    <section class="grid-asym">
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Piano Roll de la Partitura</h2>
+            <p class="panel-subtitle">Notas en verde están sonando en el instante actual</p>
+          </div>
+        </div>
+        <div class="canvas-frame canvas-pianoroll">
+          <canvas id="pianoRollCanvas"></canvas>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Osciloscopio Maestro</h2>
+            <p class="panel-subtitle">Señal compuesta de la partitura con el timbre de Fourier actual</p>
+          </div>
+        </div>
+        <div class="canvas-frame canvas-pianoroll">
+          <canvas id="scoreOscCanvas"></canvas>
+        </div>
+      </article>
+    </section>
+
+    <!-- Ondas Individuales de las Notas que Suenan en la Partitura -->
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Ondas Individuales de las Notas Activas <span class="badge emerald" id="badgeScoreActive">0 activas</span></h2>
+          <p class="panel-subtitle">Cada nota de la partitura muestra su onda individual y su espectro armónico al sonar</p>
+        </div>
+      </div>
+      <div id="scoreNoteWavesGrid" class="note-waves-grid"></div>
+    </section>
+
+    <!-- Tabla de Eventos MIDI -->
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Eventos Decodificados (Códigos MIDI)</h2>
+          <p class="panel-subtitle">Haz clic en cualquier fila para escuchar esa nota individualmente</p>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Código MIDI</th>
+              <th>Nota</th>
+              <th>Frecuencia f₀</th>
+              <th>Inicio (s)</th>
+              <th>Duración (s)</th>
+              <th>Velocidad</th>
+            </tr>
+          </thead>
+          <tbody id="eventsTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>Sintetizador de Fourier — Secuenciador de Partituras y Códigos MIDI</span>
+    <span><a href="../index.html">← Volver al Sintetizador</a> · <a href="teoria.html">Ir a Guía Teórica →</a></span>
+  </footer>
+
+  <script type="module" src="../js/page-score.js"></script>
+</body>
+</html>
