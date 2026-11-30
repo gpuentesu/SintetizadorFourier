@@ -31,13 +31,14 @@
   </header>
 
   <main class="page-container">
-    <section class="page-hero">
-      <div>
-        <h1>Secuenciador de Partituras y Códigos MIDI</h1>
-        <p>
-          Carga archivos binarios <code>.mid / .midi</code>, listas de códigos MIDI (<code>.txt / .csv / .json</code>) o partituras
-          en notación <code>.abc</code>. Mientras se reproduce, cada nota despliega su propia onda individual de Fourier.
-        </p>
+    <!-- Biblioteca de piezas completas con instrumento recomendado -->
+    <section class="panel synth-panel-compact">
+      <div class="synth-row-header">
+        <h2 class="panel-title">Biblioteca de piezas musicales</h2>
+        <label class="toggle-label">
+          <input id="chkAutoInstrument" type="checkbox" checked />
+          Aplicar instrumento recomendado automáticamente
+        </label>
       </div>
       <div class="btn-group" id="exampleButtons"></div>
     </section>
@@ -91,8 +92,17 @@
         </div>
 
         <div class="control-row">
-          <label class="control-label">Velocidad (Tempo) <span class="control-value" id="valTempoScale">100%</span></label>
+          <label class="control-label">Velocidad <span class="control-value" id="valTempoScale">100%</span></label>
           <input id="rangeTempoScale" type="range" min="0.4" max="2.0" step="0.05" value="1" />
+        </div>
+
+        <div class="control-row" style="margin-top:0.75rem;">
+          <label class="control-label" for="selectScoreInstrument">
+            Instrumento de Fourier
+            <button id="btnApplyRecommended" type="button" class="btn btn-emerald btn-sm">Aplicar recomendado</button>
+          </label>
+          <select id="selectScoreInstrument"></select>
+          <div id="recommendedHint" class="metric-hint">Recomendado: Piano de cola</div>
         </div>
 
         <div class="metrics-strip" style="margin-top:0.85rem;">

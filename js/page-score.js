@@ -1,17 +1,26 @@
-import { loadState } from './state.js';
+import {
+  FOURIER_PRESETS,
+  INSTRUMENT_CATEGORIES,
+  applyPreset,
+  loadState,
+} from './state.js';
 import { midiToFreq } from './fourier-math.js';
 import { FourierAudioEngine, renderScoreToWav } from './audio-engine.js';
 import { parseScoreFile, parseScoreText, BUILTIN_SCORES } from './score-parser.js';
 import { drawPianoRoll, drawMasterOscilloscope } from './visualizers.js';
 import { NoteWaveCardsManager } from './ui-common.js';
 
-const state = loadState();
+let state = loadState();
 const engine = new FourierAudioEngine(state);
 
 const $ = (id) => document.getElementById(id);
 
 const els = {
   exampleButtons: $('exampleButtons'),
+  chkAutoInstrument: $('chkAutoInstrument'),
+  selectScoreInstrument: $('selectScoreInstrument'),
+  btnApplyRecommended: $('btnApplyRecommended'),
+  recommendedHint: $('recommendedHint'),
   dropZone: $('dropZone'),
   fileInput: $('fileInput'),
   scoreEditor: $('scoreEditor'),
@@ -44,6 +53,8 @@ const els = {
 const noteCards = new NoteWaveCardsManager(els.scoreNoteWavesGrid, () => state);
 
 let currentScore = null;
+let currentPieceMeta = null;
+let activePieceKey = null;
 let isPlaying = false;
 let isPaused = false;
 let playCursor = 0; // segundos dentro de la partitura
@@ -61,7 +72,7 @@ function loadParsedScore(score, rawTextIfAny = null) {
   els.badgeScoreFormat.textContent = score.format.toUpperCase();
   els.scoreTitle.textContent = score.title;
   els.metricTotalNotes.textContent = String(score.events.length);
-  els.metricDuration.textContent = `${score.duration.toFixed(2)}s`;
+  els.metricDuration.textContent = formatMinSec(score.duration);
   els.metricBpm.textContent = `${score.bpm} BPM`;
 
   if (score.events.length > 0) {
@@ -109,19 +120,72 @@ function renderEventsTable() {
   });
 }
 
+function formatMinSec(sec) {
+  const s = Math.max(0, Math.round(sec || 0));
+  const m = Math.floor(s / 60);
+  const rem = String(s % 60).padStart(2, '0');
+  return `${m}:${rem}`;
+}
+
+function populateScoreInstruments() {
+  els.selectScoreInstrument.innerHTML = '';
+  for (const cat of INSTRUMENT_CATEGORIES) {
+    const group = document.createElement('optgroup');
+    group.label = cat.label;
+    for (const [key, preset] of Object.entries(FOURIER_PRESETS)) {
+      if (preset.category !== cat.id) continue;
+      const opt = document.createElement('option');
+      opt.value = key;
+      opt.textContent = preset.label;
+      group.appendChild(opt);
+    }
+    els.selectScoreInstrument.appendChild(group);
+  }
+  const customOpt = document.createElement('option');
+  customOpt.value = 'custom';
+  customOpt.textContent = 'Timbre personalizado';
+  els.selectScoreInstrument.appendChild(customOpt);
+  els.selectScoreInstrument.value = FOURIER_PRESETS[state.preset] ? state.preset : 'custom';
+}
+
+function applyInstrumentToEngine(presetKey) {
+  if (!FOURIER_PRESETS[presetKey]) return;
+  state = applyPreset(state, presetKey);
+  engine.state = state;
+  engine.rebuildPeriodicWave();
+  engine.syncMasterParams();
+  els.selectScoreInstrument.value = presetKey;
+}
+
 function renderExampleButtons() {
   els.exampleButtons.innerHTML = '';
   for (const [key, ex] of Object.entries(BUILTIN_SCORES)) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'btn btn-sm';
-    btn.textContent = ex.label;
+    btn.className = `btn btn-sm ${activePieceKey === key ? 'btn-primary' : ''}`;
+    btn.textContent = `${ex.label} · ${ex.recommendedLabel}`;
     btn.addEventListener('click', () => {
-      const parsed = parseScoreText(ex.content, ex.fileName);
-      loadParsedScore(parsed, ex.content);
+      selectBuiltinPiece(key);
     });
     els.exampleButtons.appendChild(btn);
   }
+}
+
+function selectBuiltinPiece(key) {
+  const ex = BUILTIN_SCORES[key];
+  if (!ex) return;
+  activePieceKey = key;
+  currentPieceMeta = ex;
+  const parsed = parseScoreText(ex.content, ex.fileName);
+  loadParsedScore(parsed, ex.content);
+
+  els.recommendedHint.textContent = `Recomendado: ${ex.recommendedLabel} — ${ex.recommendedNote}`;
+  els.btnApplyRecommended.disabled = false;
+
+  if (els.chkAutoInstrument.checked && ex.recommendedPreset) {
+    applyInstrumentToEngine(ex.recommendedPreset);
+  }
+  renderExampleButtons();
 }
 
 function startPlayback() {
@@ -249,6 +313,19 @@ function bindEvents() {
     els.valTempoScale.textContent = `${Math.round(tempoScale * 100)}%`;
   });
 
+  els.selectScoreInstrument.addEventListener('change', () => {
+    const val = els.selectScoreInstrument.value;
+    if (FOURIER_PRESETS[val]) {
+      applyInstrumentToEngine(val);
+    }
+  });
+
+  els.btnApplyRecommended.addEventListener('click', () => {
+    if (currentPieceMeta?.recommendedPreset) {
+      applyInstrumentToEngine(currentPieceMeta.recommendedPreset);
+    }
+  });
+
   els.btnExportWav.addEventListener('click', async () => {
     if (!currentScore || currentScore.events.length === 0) {
       alert('Carga primero una partitura para exportar.');
@@ -277,7 +354,7 @@ function animate(nowMs) {
   stepSequencer(nowMs);
 
   const dur = currentScore ? currentScore.duration : 0;
-  els.badgePlayTime.textContent = `${playCursor.toFixed(2)}s / ${dur.toFixed(2)}s`;
+  els.badgePlayTime.textContent = `${formatMinSec(playCursor)} / ${formatMinSec(dur)}`;
 
   const active = engine.getActiveNotes();
   els.badgeScoreActive.textContent = `${active.length} activas`;
@@ -299,10 +376,10 @@ function animate(nowMs) {
   requestAnimationFrame(animate);
 }
 
+populateScoreInstruments();
 renderExampleButtons();
 bindEvents();
 
-// Cargar ejemplo inicial por defecto para que el usuario vea el sistema en acción al instante
-const initial = BUILTIN_SCORES.oda_alegria;
-loadParsedScore(parseScoreText(initial.content, initial.fileName), initial.content);
+// Cargar pieza inicial por defecto con su instrumento recomendado
+selectBuiltinPiece('para_elisa');
 requestAnimationFrame(animate);
