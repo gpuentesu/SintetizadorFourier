@@ -4,12 +4,11 @@ Aplicación web **multipágina** (HTML, CSS y JavaScript puro con módulos ES y 
 
 ## Páginas del Proyecto
 
-1. **`index.html` — Sintetizador Principal**
-   - Banco de **16 armónicos** de Fourier con control independiente de amplitud ($A_k$), fase ($\varphi_k$) y silencio por armónico.
-   - Presets matemáticos (Senoidal, Cuadrada, Diente de Sierra, Triangular, Órgano, Clarinete, Campana, Formante) + exportación/importación `.json`.
-   - **Osciloscopio Maestro** y **Analizador Espectral FFT** en tiempo real.
-   - **Ondas Individuales por Nota**: cada nota que suena (o se fija para comparar) muestra su propia onda $x(t)$, su espectro discreto $(f_0 \dots 16f_0)$, código MIDI, frecuencia fundamental, periodo, entropía espectral $H$ y estado de Nyquist.
-   - Teclado polifónico interactivo (ratón, táctil y teclado de PC).
+1. **`sintetizador.html` — Sintetizador Principal**
+   - Teclado sintetizador polifónico y monofónico con octavas, sustain, acordes automáticos, arpegiador, portamento, unísono, filtro, vibrato y envolvente ADSR.
+   - Librería de instrumentos generados como sumas de armónicos de Fourier: guitarras, bajo, violín, arpa, piano, piano eléctrico, órgano, campana, marimba, flauta, clarinete, trompeta, saxofón, voces humanas por formantes, coro y ondas base.
+   - Banco de **16 armónicos** de Fourier con control independiente de amplitud ($A_k$), fase ($\varphi_k$), silencio y herramientas rápidas.
+   - **Osciloscopio**, **Analizador Espectral FFT** y **Ondas por Nota** en tiempo real.
 
 2. **`pages/modulacion.html` — Modulación y Canal de Comunicación**
    - Envolvente temporal **ADSR** con gráfica interactiva.
@@ -34,4 +33,4 @@ cd SintetizadorFourier
 python3 -m http.server 8000
 ```
 
-Luego abre en tu navegador: `http://localhost:8000`
+Luego abre en tu navegador: `http://localhost:8000/sintetizador.html`

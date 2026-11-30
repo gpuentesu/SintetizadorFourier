@@ -58,8 +58,7 @@ export class NoteWaveCardsManager {
         this.cards.clear();
         this.containerEl.innerHTML = `
           <div class="empty-state">
-            Toca una o varias teclas (o reproduce una partitura) para ver aquí la <strong>onda individual</strong>,
-            el espectro armónico y las métricas de información de cada nota por separado.
+            Toca una o varias teclas para ver aquí la onda individual y el espectro armónico de cada nota.
           </div>
         `;
       }
@@ -156,29 +155,29 @@ export class NoteWaveCardsManager {
 export function mountPianoKeyboard(containerEl, getOctaveShift, onNoteOn, onNoteOff) {
   const layout = [
     { semitone: 0, name: 'C', black: false, kbd: 'Z' },
-    { semitone: 1, name: 'C#', black: true, kbd: 'S', leftPct: 6.2 },
+    { semitone: 1, name: 'C#', black: true, kbd: 'S', leftPct: 5.59 },
     { semitone: 2, name: 'D', black: false, kbd: 'X' },
-    { semitone: 3, name: 'D#', black: true, kbd: 'D', leftPct: 13.3 },
+    { semitone: 3, name: 'D#', black: true, kbd: 'D', leftPct: 12.74 },
     { semitone: 4, name: 'E', black: false, kbd: 'C' },
     { semitone: 5, name: 'F', black: false, kbd: 'V' },
-    { semitone: 6, name: 'F#', black: true, kbd: 'G', leftPct: 27.6 },
+    { semitone: 6, name: 'F#', black: true, kbd: 'G', leftPct: 27.02 },
     { semitone: 7, name: 'G', black: false, kbd: 'B' },
-    { semitone: 8, name: 'G#', black: true, kbd: 'H', leftPct: 34.7 },
+    { semitone: 8, name: 'G#', black: true, kbd: 'H', leftPct: 34.16 },
     { semitone: 9, name: 'A', black: false, kbd: 'N' },
-    { semitone: 10, name: 'A#', black: true, kbd: 'J', leftPct: 41.9 },
+    { semitone: 10, name: 'A#', black: true, kbd: 'J', leftPct: 41.31 },
     { semitone: 11, name: 'B', black: false, kbd: 'M' },
 
     { semitone: 12, name: 'C', black: false, kbd: 'Q' },
-    { semitone: 13, name: 'C#', black: true, kbd: '2', leftPct: 56.2 },
+    { semitone: 13, name: 'C#', black: true, kbd: '2', leftPct: 55.59 },
     { semitone: 14, name: 'D', black: false, kbd: 'W' },
-    { semitone: 15, name: 'D#', black: true, kbd: '3', leftPct: 63.3 },
+    { semitone: 15, name: 'D#', black: true, kbd: '3', leftPct: 62.74 },
     { semitone: 16, name: 'E', black: false, kbd: 'E' },
     { semitone: 17, name: 'F', black: false, kbd: 'R' },
-    { semitone: 18, name: 'F#', black: true, kbd: '5', leftPct: 77.6 },
+    { semitone: 18, name: 'F#', black: true, kbd: '5', leftPct: 77.02 },
     { semitone: 19, name: 'G', black: false, kbd: 'T' },
-    { semitone: 20, name: 'G#', black: true, kbd: '6', leftPct: 84.7 },
+    { semitone: 20, name: 'G#', black: true, kbd: '6', leftPct: 84.16 },
     { semitone: 21, name: 'A', black: false, kbd: 'Y' },
-    { semitone: 22, name: 'A#', black: true, kbd: '7', leftPct: 91.9 },
+    { semitone: 22, name: 'A#', black: true, kbd: '7', leftPct: 91.31 },
     { semitone: 23, name: 'B', black: false, kbd: 'U' },
   ];
 
@@ -249,5 +248,12 @@ export function mountPianoKeyboard(containerEl, getOctaveShift, onNoteOn, onNote
   window.addEventListener('keyup', (e) => {
     const semi = kbdMap.get(e.key.toLowerCase());
     if (semi !== undefined) releaseSemitone(semi);
+  });
+
+  // Liberar todas las teclas si la ventana pierde el foco para evitar notas pegadas
+  window.addEventListener('blur', () => {
+    for (const semi of Array.from(activeMidiBySemitone.keys())) {
+      releaseSemitone(semi);
+    }
   });
 }

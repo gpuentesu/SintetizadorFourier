@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sintetizador de Fourier</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="sintetizador.html">
+        <span class="brand-mark">Σ</span>
+        <span>
+          <span class="brand-title">Sintetizador de Fourier</span>
+        </span>
+      </a>
+
+      <nav class="main-nav" aria-label="Navegación principal">
+        <a class="nav-link active" href="sintetizador.html">Sintetizador</a>
+        <a class="nav-link" href="pages/modulacion.html">Modulación y Canal</a>
+        <a class="nav-link" href="pages/partituras.html">Partituras y MIDI</a>
+        <a class="nav-link" href="pages/teoria.html">Guía Teórica</a>
+      </nav>
+
+      <div class="header-actions">
+        <a href="#guia-uso" class="btn btn-sm">Guía de uso</a>
+        <button id="btnExportPreset" type="button" class="btn btn-sm">Exportar</button>
+        <label class="btn btn-sm" style="cursor:pointer;">
+          Importar
+          <input id="inputImportPreset" type="file" accept=".json" hidden />
+        </label>
+        <button id="btnResetState" type="button" class="btn btn-sm">Reiniciar</button>
+        <button id="btnStopAll" type="button" class="btn btn-danger btn-sm">Silenciar</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-container synth-layout">
+    <!-- Selector de Instrumentos sintetizados por Fourier -->
+    <section class="panel synth-panel-compact">
+      <div class="synth-row-header">
+        <div class="instrument-selector-bar">
+          <label class="toolbar-label" for="selectInstrument">Instrumento</label>
+          <button id="btnPrevInstrument" type="button" class="btn btn-sm" title="Instrumento anterior">◀</button>
+          <select id="selectInstrument" class="instrument-select"></select>
+          <button id="btnNextInstrument" type="button" class="btn btn-sm" title="Siguiente instrumento">▶</button>
+        </div>
+        <div class="synth-status-line">
+          <span id="activeInstrumentLabel" class="instrument-name">Piano de cola</span>
+          <span class="status-sep">·</span>
+          <span id="metricEntropy" class="mono-stat">0.00 bits</span>
+          <span class="status-sep">·</span>
+          <span id="badgeSampleRate" class="mono-stat">44.1 kHz</span>
+        </div>
+      </div>
+      <div class="category-tabs" id="categoryTabs" style="margin-bottom:0.55rem;"></div>
+      <div class="instrument-grid" id="presetButtons"></div>
+    </section>
+
+    <!-- Escuchar y replicar un instrumento real -->
+    <section class="panel synth-panel-compact">
+      <div class="cloner-bar">
+        <div class="cloner-actions">
+          <span class="toolbar-label" style="font-weight:600;color:var(--text-primary);">Clonar sonido</span>
+          <button id="btnMicListen" type="button" class="btn btn-primary btn-sm">Escuchar micrófono</button>
+          <button id="btnMicCapture" type="button" class="btn btn-emerald btn-sm" disabled>Capturar y replicar</button>
+          <label class="btn btn-sm" style="cursor:pointer;">
+            Cargar audio
+            <input id="inputCloneAudio" type="file" accept="audio/*" hidden />
+          </label>
+          <button id="btnPlayOriginal" type="button" class="btn btn-sm" disabled>Escuchar original</button>
+          <button id="btnPlayReplica" type="button" class="btn btn-sm" disabled>Escuchar réplica</button>
+        </div>
+        <div class="cloner-status-wrap">
+          <div class="level-meter" title="Nivel de entrada">
+            <div id="micLevelFill" class="level-meter-fill"></div>
+          </div>
+          <span id="clonerDetectedNote" class="mono-pill">—</span>
+          <span id="clonerStatus" class="mono-stat">Toca una nota o carga un audio para replicar su timbre</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Consola del Teclado Sintetizador -->
+    <section class="panel synth-panel-compact">
+      <div class="synth-toolbar">
+        <div class="toolbar-group">
+          <span class="toolbar-label">Octava</span>
+          <button id="btnOctDown" type="button" class="btn btn-sm">−</button>
+          <span id="valOctaveRange" class="mono-pill">C3 – B4</span>
+          <button id="btnOctUp" type="button" class="btn btn-sm">+</button>
+        </div>
+
+        <div class="toolbar-group">
+          <label class="toolbar-label" for="selectPlayMode">Modo</label>
+          <select id="selectPlayMode" class="select-sm">
+            <option value="poly">Polifónico</option>
+            <option value="mono">Monofónico</option>
+          </select>
+        </div>
+
+        <div class="toolbar-group">
+          <label class="toolbar-label" for="selectChordMode">Acordes</label>
+          <select id="selectChordMode" class="select-sm">
+            <option value="none">Nota simple</option>
+            <option value="major">Mayor</option>
+            <option value="minor">Menor</option>
+            <option value="seventh">Séptima</option>
+            <option value="fifth">Quinta</option>
+          </select>
+        </div>
+
+        <div class="toolbar-group">
+          <label class="toolbar-label" for="selectArpMode">Arpegiador</label>
+          <select id="selectArpMode" class="select-sm">
+            <option value="off">Apagado</option>
+            <option value="up">Subida</option>
+            <option value="down">Bajada</option>
+            <option value="updown">Ida y vuelta</option>
+            <option value="random">Aleatorio</option>
+          </select>
+          <input id="rangeArpBpm" type="range" min="70" max="240" step="2" value="140" class="mini-range" aria-label="Velocidad del arpegiador" />
+          <span id="valArpBpm" class="mono-stat">140 BPM</span>
+        </div>
+
+        <div class="toolbar-group">
+          <button id="btnSustain" type="button" class="btn btn-sm">Sustain</button>
+        </div>
+
+        <div class="toolbar-group">
+          <span class="toolbar-label">Volumen</span>
+          <input id="rangeMasterGain" type="range" min="0" max="1" step="0.01" class="mini-range" aria-label="Volumen maestro" />
+          <span id="valMasterGain" class="mono-stat">42%</span>
+        </div>
+      </div>
+
+      <div class="piano-wrapper">
+        <div id="pianoContainer"></div>
+      </div>
+    </section>
+
+    <!-- Osciloscopio, Espectro y Controles de Timbre -->
+    <section class="synth-mid-grid">
+      <article class="panel synth-panel-compact">
+        <div class="synth-row-header">
+          <h2 class="panel-title">Señal en vivo</h2>
+          <span id="badgeAudioState" class="mono-stat">Listo</span>
+        </div>
+        <div class="dual-scope">
+          <div class="canvas-frame canvas-medium">
+            <canvas id="masterOscCanvas"></canvas>
+            <span class="canvas-overlay-tag">Tiempo</span>
+          </div>
+          <div class="canvas-frame canvas-medium">
+            <canvas id="masterFftCanvas"></canvas>
+            <span class="canvas-overlay-tag">Frecuencia</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel synth-panel-compact">
+        <div class="synth-row-header">
+          <h2 class="panel-title">Controles del sintetizador</h2>
+        </div>
+        <div class="synth-knobs-grid">
+          <div class="knob-block">
+            <div class="knob-block-title">Envolvente</div>
+            <div class="control-row">
+              <div class="control-label"><span>Ataque</span><span class="control-value" id="valAttack">6 ms</span></div>
+              <input id="rangeAttack" type="range" min="0.004" max="0.8" step="0.004" />
+            </div>
+            <div class="control-row">
+              <div class="control-label"><span>Decaimiento</span><span class="control-value" id="valDecay">420 ms</span></div>
+              <input id="rangeDecay" type="range" min="0.02" max="1.5" step="0.01" />
+            </div>
+            <div class="control-row">
+              <div class="control-label"><span>Sostenido</span><span class="control-value" id="valSustain">16%</span></div>
+              <input id="rangeSustain" type="range" min="0.02" max="1" step="0.01" />
+            </div>
+            <div class="control-row">
+              <div class="control-label"><span>Liberación</span><span class="control-value" id="valRelease">450 ms</span></div>
+              <input id="rangeRelease" type="range" min="0.03" max="2.0" step="0.01" />
+            </div>
+          </div>
+
+          <div class="knob-block">
+            <div class="knob-block-title">Filtro y expresión</div>
+            <div class="control-row">
+              <div class="control-label"><span>Corte de filtro</span><span class="control-value" id="valCutoff">5200 Hz</span></div>
+              <input id="rangeCutoff" type="range" min="250" max="14000" step="50" />
+            </div>
+            <div class="control-row">
+              <div class="control-label"><span>Resonancia</span><span class="control-value" id="valQ">0.9</span></div>
+              <input id="rangeQ" type="range" min="0.5" max="10" step="0.1" />
+            </div>
+            <div class="control-row">
+              <div class="control-label"><span>Unísono</span><span class="control-value" id="valUnison">12%</span></div>
+              <input id="rangeUnison" type="range" min="0" max="1" step="0.02" />
+            </div>
+            <div class="control-row">
+              <div class="control-label"><span>Vibrato</span><span class="control-value" id="valVibrato">0%</span></div>
+              <input id="rangeVibrato" type="range" min="0" max="35" step="1" />
+            </div>
+            <div class="control-row">
+              <div class="control-label"><span>Portamento</span><span class="control-value" id="valGlide">0 ms</span></div>
+              <input id="rangeGlide" type="range" min="0" max="0.25" step="0.005" />
+            </div>
+            <div class="control-row">
+              <div class="control-label"><span>Afinación</span><span class="control-value" id="valDetune">0</span></div>
+              <input id="rangeDetune" type="range" min="-100" max="100" step="1" />
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Mezclador de Armónicos de Fourier -->
+    <section class="panel synth-panel-compact">
+      <div class="synth-row-header">
+        <h2 class="panel-title">Suma de armónicos de Fourier</h2>
+        <div class="btn-group">
+          <button id="btnOddOnly" type="button" class="btn btn-sm">Solo impares</button>
+          <button id="btnEvenOnly" type="button" class="btn btn-sm">Solo pares</button>
+          <button id="btnSmoothHarmonics" type="button" class="btn btn-sm">Suavizar</button>
+          <button id="btnRandomHarmonics" type="button" class="btn btn-sm">Aleatorio</button>
+          <button id="btnClearHarmonics" type="button" class="btn btn-sm">Limpiar</button>
+        </div>
+      </div>
+      <div id="harmonicsGrid" class="harmonics-grid"></div>
+    </section>
+
+    <!-- Ondas Individuales por Nota -->
+    <section class="panel synth-panel-compact">
+      <div class="synth-row-header">
+        <div style="display:flex;align-items:center;gap:0.65rem;">
+          <h2 class="panel-title">Ondas por nota</h2>
+          <span id="badgeActiveCount" class="mono-stat">0 activas</span>
+        </div>
+        <div class="btn-group">
+          <button id="btnPlayChord" type="button" class="btn btn-emerald btn-sm">Probar acorde</button>
+          <button id="btnClearPinned" type="button" class="btn btn-sm">Soltar fijadas</button>
+        </div>
+      </div>
+      <div id="noteWavesGrid" class="note-waves-grid"></div>
+    </section>
+
+    <!-- Guía de utilización completa -->
+    <section id="guia-uso" class="panel synth-panel-compact">
+      <div class="synth-row-header">
+        <h2 class="panel-title">Guía de utilización</h2>
+      </div>
+
+      <div class="guide-grid">
+        <div class="guide-card">
+          <h3>Instrumentos por Series de Fourier</h3>
+          <ul class="guide-list">
+            <li><strong>Selector de instrumento:</strong> lista desplegable con 47 instrumentos organizados por familia, más flechas ◀ y ▶ para recorrerlos rápidamente.</li>
+            <li><strong>Pestañas y botones de categoría:</strong> permiten filtrar por Cuerdas y guitarras, Teclas, Vientos madera, Metales, Voces y coros, Percusión melódica y Sintetizador y ondas.</li>
+            <li><strong>Síntesis aditiva real:</strong> cada instrumento carga su combinación de 16 armónicos, envolvente y filtro para generar el sonido con sumas de senoides.</li>
+            <li><strong>Indicadores superiores:</strong> muestran el instrumento activo, la entropía espectral en bits y la frecuencia de muestreo actual.</li>
+          </ul>
+        </div>
+
+        <div class="guide-card">
+          <h3>Teclado y barra de interpretación</h3>
+          <ul class="guide-list">
+            <li><strong>Octava − y +:</strong> baja o sube el rango de notas del teclado. También funciona con las teclas [ y ].</li>
+            <li><strong>Modo:</strong> Polifónico permite tocar acordes y varias notas simultáneas; Monofónico hace sonar una sola nota a la vez.</li>
+            <li><strong>Acordes:</strong> convierte cada tecla en Nota simple o en un acorde automático Mayor, Menor, Séptima o Quinta.</li>
+            <li><strong>Arpegiador y BPM:</strong> descompone las teclas presionadas en una secuencia rítmica de Subida, Bajada, Ida y vuelta o Aleatorio a la velocidad elegida en el slider BPM.</li>
+            <li><strong>Sustain:</strong> mantiene sonando las notas después de soltar las teclas. También puedes mantener presionada la barra espaciadora.</li>
+            <li><strong>Volumen:</strong> regula el nivel general de salida del sintetizador.</li>
+            <li><strong>Teclado de PC:</strong> octava baja con Z X C V B N M y sostenidos en S D G H J; octava alta con Q W E R T Y U y sostenidos en 2 3 5 6 7.</li>
+          </ul>
+        </div>
+
+        <div class="guide-card">
+          <h3>Sliders de envolvente ADSR</h3>
+          <ul class="guide-list">
+            <li><strong>Ataque:</strong> tiempo que tarda la nota en llegar a su volumen máximo al pulsarla. Valores bajos dan golpe rápido como guitarra o piano; valores altos dan entrada suave como violín o coro.</li>
+            <li><strong>Decaimiento:</strong> tiempo que tarda el volumen en bajar desde el pico inicial hasta el nivel de sostenido.</li>
+            <li><strong>Sostenido:</strong> nivel de volumen que permanece mientras mantienes la tecla presionada. Bajo en cuerdas pulsadas; alto en órgano, vientos y voces.</li>
+            <li><strong>Liberación:</strong> tiempo que tarda el sonido en desvanecerse después de soltar la tecla.</li>
+          </ul>
+        </div>
+
+        <div class="guide-card">
+          <h3>Sliders de filtro y expresión</h3>
+          <ul class="guide-list">
+            <li><strong>Corte de filtro:</strong> fija la frecuencia límite del filtro paso bajos. Hacia la izquierda oscurece y suaviza el timbre; hacia la derecha deja pasar más brillo y armónicos agudos.</li>
+            <li><strong>Resonancia:</strong> enfatiza las frecuencias justo alrededor del punto de corte para dar un carácter más nasal o metálico.</li>
+            <li><strong>Unísono:</strong> suma una segunda onda de Fourier ligeramente desafinada para dar cuerpo y amplitud tipo coro o guitarra doble.</li>
+            <li><strong>Vibrato:</strong> aplica una oscilación suave en la afinación, ideal para violín, flauta, saxofón y voces.</li>
+            <li><strong>Portamento:</strong> desliza la afinación gradualmente de una nota a la siguiente en vez de cambiar de golpe.</li>
+            <li><strong>Afinación:</strong> desplaza la afinación global en centésimas de semitono, hacia abajo o hacia arriba.</li>
+          </ul>
+        </div>
+
+        <div class="guide-card">
+          <h3>Suma de armónicos de Fourier</h3>
+          <ul class="guide-list">
+            <li><strong>Botón k=1 hasta k=16:</strong> cada columna representa un armónico múltiplo de la frecuencia fundamental. Haz clic en k para silenciar o activar ese armónico.</li>
+            <li><strong>Slider vertical superior:</strong> ajusta la amplitud de ese armónico en la suma de Fourier.</li>
+            <li><strong>Slider horizontal inferior:</strong> ajusta el desfase en grados entre −180° y 180°.</li>
+            <li><strong>Botones rápidos:</strong> Solo impares deja los armónicos impares; Solo pares resalta los pares; Suavizar atenúa los agudos; Aleatorio crea un timbre nuevo al azar; Limpiar vuelve a una senoide pura.</li>
+          </ul>
+        </div>
+
+        <div class="guide-card">
+          <h3>Clonar sonido de un instrumento real</h3>
+          <ul class="guide-list">
+            <li><strong>Escuchar micrófono:</strong> activa el micrófono para detectar en tiempo real la nota fundamental que toques o cantes.</li>
+            <li><strong>Capturar y replicar:</strong> analiza la señal con Series de Fourier, extrae sus 16 armónicos con amplitud y fase y los carga directo en el teclado sintetizador.</li>
+            <li><strong>Cargar audio:</strong> acepta archivos de audio WAV, MP3, OGG o M4A, detecta la nota, extrae los armónicos y estima la envolvente ADSR del instrumento grabado.</li>
+            <li><strong>Escuchar original y Escuchar réplica:</strong> permiten comparar el audio grabado frente a la réplica sintetizada por Fourier en la misma nota.</li>
+          </ul>
+        </div>
+
+        <div class="guide-card">
+          <h3>Pantallas y botones generales</h3>
+          <ul class="guide-list">
+            <li><strong>Señal en vivo Tiempo y Frecuencia:</strong> el osciloscopio muestra la forma de onda resultante y el espectro FFT muestra la energía de cada frecuencia en tiempo real.</li>
+            <li><strong>Ondas por nota:</strong> despliega la onda individual, espectro, frecuencia, periodo y entropía de cada nota activa. Con Fijar dejas una nota fija para compararla con otras.</li>
+            <li><strong>Probar acorde y Soltar fijadas:</strong> toca un acorde de demostración o limpia las tarjetas fijadas.</li>
+            <li><strong>Exportar, Importar, Reiniciar y Silenciar:</strong> guardan o cargan tu timbre en un archivo JSON, restauran los valores iniciales o apagan todo el audio al instante.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/page-synth.js"></script>
+</body>
+</html>

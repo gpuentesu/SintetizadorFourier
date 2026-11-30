@@ -106,7 +106,7 @@ export function drawMasterOscilloscope(canvas, timeData, state, animTime = 0) {
 
     ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
     ctx.font = '11px ui-monospace, monospace';
-    ctx.fillText('Vista previa teórica de Fourier (toca una nota para señal en vivo)', 10, h - 10);
+    ctx.fillText('Vista previa de Fourier — toca una tecla', 10, h - 10);
   }
 }
 

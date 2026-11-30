@@ -34,6 +34,8 @@ export class FourierAudioEngine {
 
     // Voces activas: Map<voiceKey, VoiceObject>
     this.activeVoices = new Map();
+    this.sustainedKeys = new Set();
+    this.lastFreq = null;
     this.listeners = new Set();
 
     // Estado interno para submuestreo (retención de orden cero)
@@ -162,6 +164,9 @@ export class FourierAudioEngine {
     for (const voice of this.activeVoices.values()) {
       try {
         voice.carrier.setPeriodicWave(this.periodicWave);
+        if (voice.unisonOsc) {
+          voice.unisonOsc.setPeriodicWave(this.periodicWave);
+        }
       } catch {
         // Ignorar si la voz ya finalizó
       }
@@ -230,7 +235,14 @@ export class FourierAudioEngine {
       } else if (s.lfo.target === 'pitch') {
         this.lfoGain.gain.setTargetAtTime(s.lfo.depth * 2.5, now, 0.02);
         for (const voice of this.activeVoices.values()) {
-          this.lfoGain.connect(voice.carrier.detune);
+          try {
+            this.lfoGain.connect(voice.carrier.detune);
+            if (voice.unisonOsc) {
+              this.lfoGain.connect(voice.unisonOsc.detune);
+            }
+          } catch {
+            // Voz finalizada
+          }
         }
       }
     } else {
@@ -239,7 +251,27 @@ export class FourierAudioEngine {
 
     // Actualizar detune de voces activas
     for (const voice of this.activeVoices.values()) {
-      voice.carrier.detune.setTargetAtTime(s.detuneCents, now, 0.02);
+      const spread = (s.synth?.unison || 0) * 18;
+      voice.carrier.detune.setTargetAtTime(s.detuneCents - spread * 0.5, now, 0.02);
+      if (voice.unisonOsc) {
+        voice.unisonOsc.detune.setTargetAtTime(s.detuneCents + spread * 0.5, now, 0.02);
+      }
+    }
+  }
+
+  setSustain(enabled) {
+    if (this.state.synth) {
+      this.state.synth.sustainPedal = Boolean(enabled);
+    }
+    if (!enabled && this.sustainedKeys.size > 0) {
+      const keysToRelease = Array.from(this.sustainedKeys);
+      this.sustainedKeys.clear();
+      for (const key of keysToRelease) {
+        const voice = this.activeVoices.get(key);
+        if (voice) {
+          this.noteOff(voice.midi, key, false, true);
+        }
+      }
     }
   }
 
@@ -264,20 +296,40 @@ export class FourierAudioEngine {
   noteOn(midi, velocity = 0.85, voiceId = null) {
     const ctx = this.ensureContext();
     const key = voiceId || `midi_${midi}`;
+    const s = this.state;
+    const synthCfg = s.synth || {};
+
+    this.sustainedKeys.delete(key);
+
+    if (synthCfg.playMode === 'mono' && !voiceId) {
+      for (const existing of Array.from(this.activeVoices.values())) {
+        if (existing.key !== key) {
+          this.noteOff(existing.midi, existing.key, true, true);
+        }
+      }
+    }
 
     if (this.activeVoices.has(key)) {
-      this.noteOff(midi, key, true);
+      this.noteOff(midi, key, true, true);
     }
 
     const now = ctx.currentTime;
-    const s = this.state;
     const freq = midiToFreq(midi);
+    const glide = Math.max(0, synthCfg.glide || 0);
+    const startFreq = glide > 0.002 && this.lastFreq ? this.lastFreq : freq;
+    this.lastFreq = freq;
+
+    const unisonAmount = Math.max(0, Math.min(1, synthCfg.unison || 0));
+    const spreadCents = unisonAmount * 18;
 
     // Oscilador portador con la Serie de Fourier exacta
     const carrier = ctx.createOscillator();
     carrier.setPeriodicWave(this.periodicWave);
-    carrier.frequency.setValueAtTime(freq, now);
-    carrier.detune.setValueAtTime(s.detuneCents, now);
+    carrier.frequency.setValueAtTime(startFreq, now);
+    if (glide > 0.002 && startFreq !== freq) {
+      carrier.frequency.exponentialRampToValueAtTime(freq, now + glide);
+    }
+    carrier.detune.setValueAtTime(s.detuneCents - spreadCents * 0.5, now);
 
     // Modulación de amplitud (AM)
     const amNode = ctx.createGain();
@@ -294,11 +346,35 @@ export class FourierAudioEngine {
     envGain.gain.linearRampToValueAtTime(peakGain, now + attack);
     envGain.gain.exponentialRampToValueAtTime(sustainLevel, now + attack + decay);
 
-    carrier.connect(amNode);
+    const extraOscs = [];
+    let unisonOsc = null;
+
+    if (unisonAmount > 0.01) {
+      const mainMix = ctx.createGain();
+      mainMix.gain.value = 0.65;
+      const uniMix = ctx.createGain();
+      uniMix.gain.value = 0.52;
+
+      unisonOsc = ctx.createOscillator();
+      unisonOsc.setPeriodicWave(this.periodicWave);
+      unisonOsc.frequency.setValueAtTime(startFreq, now);
+      if (glide > 0.002 && startFreq !== freq) {
+        unisonOsc.frequency.exponentialRampToValueAtTime(freq, now + glide);
+      }
+      unisonOsc.detune.setValueAtTime(s.detuneCents + spreadCents * 0.5, now);
+
+      carrier.connect(mainMix);
+      unisonOsc.connect(uniMix);
+      mainMix.connect(amNode);
+      uniMix.connect(amNode);
+      unisonOsc.start(now);
+      extraOscs.push(unisonOsc);
+    } else {
+      carrier.connect(amNode);
+    }
+
     amNode.connect(envGain);
     envGain.connect(this.voiceBus);
-
-    const extraOscs = [];
 
     // FM: Δf = β * f_m
     if (s.fm.enabled && s.fm.index > 0) {
@@ -310,6 +386,7 @@ export class FourierAudioEngine {
       fmGain.gain.setValueAtTime(s.fm.index * fmFreq, now);
       fmOsc.connect(fmGain);
       fmGain.connect(carrier.frequency);
+      if (unisonOsc) fmGain.connect(unisonOsc.frequency);
       fmOsc.start(now);
       extraOscs.push(fmOsc);
     }
@@ -324,6 +401,7 @@ export class FourierAudioEngine {
       pmGain.gain.setValueAtTime(s.pm.deviation * pmFreq, now);
       pmOsc.connect(pmGain);
       pmGain.connect(carrier.frequency);
+      if (unisonOsc) pmGain.connect(unisonOsc.frequency);
       pmOsc.start(now);
       extraOscs.push(pmOsc);
     }
@@ -347,6 +425,7 @@ export class FourierAudioEngine {
     // Conectar LFO a pitch si corresponde
     if (s.lfo.enabled && s.lfo.target === 'pitch') {
       this.lfoGain.connect(carrier.detune);
+      if (unisonOsc) this.lfoGain.connect(unisonOsc.detune);
     }
 
     carrier.start(now);
@@ -359,6 +438,7 @@ export class FourierAudioEngine {
       velocity,
       startedAt: performance.now(),
       carrier,
+      unisonOsc,
       envGain,
       extraOscs,
     };
@@ -372,12 +452,19 @@ export class FourierAudioEngine {
   /**
    * Libera una nota aplicando la fase Release del ADSR.
    */
-  noteOff(midi, voiceId = null, immediate = false) {
+  noteOff(midi, voiceId = null, immediate = false, bypassSustain = false) {
     if (!this.ctx) return;
     const key = voiceId || `midi_${midi}`;
     const voice = this.activeVoices.get(key);
     if (!voice) return;
 
+    const isLiveKeyboardVoice = !voiceId || String(voiceId).startsWith('kbd_');
+    if (!immediate && !bypassSustain && isLiveKeyboardVoice && this.state.synth?.sustainPedal) {
+      this.sustainedKeys.add(key);
+      return;
+    }
+
+    this.sustainedKeys.delete(key);
     this.activeVoices.delete(key);
     const now = this.ctx.currentTime;
     const rel = immediate ? 0.015 : Math.max(0.015, this.state.adsr.release);
@@ -402,8 +489,9 @@ export class FourierAudioEngine {
    * Detiene todas las voces activas inmediatamente.
    */
   stopAll() {
+    this.sustainedKeys.clear();
     for (const voice of Array.from(this.activeVoices.values())) {
-      this.noteOff(voice.midi, voice.key, true);
+      this.noteOff(voice.midi, voice.key, true, true);
     }
   }
 

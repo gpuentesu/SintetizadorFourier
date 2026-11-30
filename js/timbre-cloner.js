@@ -1,0 +1,343 @@
+/**
+ * timbre-cloner.js — Análisis de Fourier para escuchar y replicar instrumentos reales
+ *
+ * Implementa:
+ *  - Detección de frecuencia fundamental f0 mediante función de diferencia normalizada (YIN)
+ *  - Extracción exacta de los 16 armónicos de Fourier (amplitud A_k y fase φ_k)
+ *  - Estimación de envolvente temporal ADSR a partir de la energía RMS
+ *  - Captura desde micrófono en vivo o desde archivos de audio (.wav, .mp3, .ogg, .m4a)
+ */
+
+import { NUM_HARMONICS } from './state.js';
+import { midiToName } from './fourier-math.js';
+
+/**
+ * Convierte una frecuencia en Hz al código MIDI más cercano.
+ */
+export function freqToMidi(freq) {
+  if (!freq || freq <= 0) return 60;
+  return Math.max(24, Math.min(108, Math.round(69 + 12 * Math.log2(freq / 440))));
+}
+
+/**
+ * Calcula la energía RMS de un segmento de muestras.
+ */
+export function computeRms(samples, start = 0, length = samples.length) {
+  const end = Math.min(samples.length, start + length);
+  if (end <= start) return 0;
+  let sum = 0;
+  for (let i = start; i < end; i++) {
+    sum += samples[i] * samples[i];
+  }
+  return Math.sqrt(sum / (end - start));
+}
+
+/**
+ * Detecta la frecuencia fundamental f0 (Hz) usando el algoritmo YIN simplificado
+ * (Cumulative Mean Normalized Difference Function + interpolación parabólica).
+ */
+export function detectFundamentalFreq(samples, sampleRate, minFreq = 65, maxFreq = 1200) {
+  const rms = computeRms(samples);
+  if (rms < 0.008) return null;
+
+  const maxLag = Math.min(Math.floor(sampleRate / minFreq), Math.floor(samples.length / 2) - 1);
+  const minLag = Math.max(8, Math.floor(sampleRate / maxFreq));
+  if (maxLag <= minLag) return null;
+
+  const winSize = Math.min(samples.length - maxLag, 2048);
+  if (winSize < 256) return null;
+
+  // Quitar componente DC
+  let mean = 0;
+  for (let i = 0; i < winSize + maxLag; i++) mean += samples[i];
+  mean /= winSize + maxLag;
+
+  const buf = new Float32Array(winSize + maxLag);
+  for (let i = 0; i < buf.length; i++) buf[i] = samples[i] - mean;
+
+  const diff = new Float32Array(maxLag + 1);
+  for (let tau = 1; tau <= maxLag; tau++) {
+    let sum = 0;
+    for (let j = 0; j < winSize; j++) {
+      const d = buf[j] - buf[j + tau];
+      sum += d * d;
+    }
+    diff[tau] = sum;
+  }
+
+  // Función de diferencia media acumulativa normalizada
+  const cmndf = new Float32Array(maxLag + 1);
+  cmndf[0] = 1;
+  let runningSum = 0;
+  for (let tau = 1; tau <= maxLag; tau++) {
+    runningSum += diff[tau];
+    cmndf[tau] = runningSum > 0 ? (diff[tau] * tau) / runningSum : 1;
+  }
+
+  // Buscar el primer mínimo local por debajo del umbral de periodicidad
+  const threshold = 0.2;
+  let bestTau = -1;
+  for (let tau = minLag; tau < maxLag; tau++) {
+    if (cmndf[tau] < threshold) {
+      while (tau + 1 < maxLag && cmndf[tau + 1] < cmndf[tau]) {
+        tau++;
+      }
+      bestTau = tau;
+      break;
+    }
+  }
+
+  // Si no hubo mínimo bajo el umbral, tomar el mínimo global
+  if (bestTau === -1) {
+    let minVal = Infinity;
+    for (let tau = minLag; tau < maxLag; tau++) {
+      if (cmndf[tau] < minVal) {
+        minVal = cmndf[tau];
+        bestTau = tau;
+      }
+    }
+    if (minVal > 0.55) return null;
+  }
+
+  // Interpolación parabólica para afinar la estimación de lag
+  let betterTau = bestTau;
+  if (bestTau > minLag && bestTau < maxLag) {
+    const s0 = cmndf[bestTau - 1];
+    const s1 = cmndf[bestTau];
+    const s2 = cmndf[bestTau + 1];
+    const denom = 2 * (2 * s1 - s2 - s0);
+    if (Math.abs(denom) > 1e-9) {
+      betterTau = bestTau + (s2 - s0) / denom;
+    }
+  }
+
+  const freq = sampleRate / betterTau;
+  if (freq < minFreq || freq > maxFreq || !Number.isFinite(freq)) return null;
+  return freq;
+}
+
+/**
+ * Extrae los 16 armónicos de Fourier (amplitud normalizada A_k y fase φ_k en grados)
+ * mediante proyección DFT con ventana de Hann sobre la frecuencia fundamental f0.
+ */
+export function extractFourierHarmonics(samples, sampleRate, f0, numHarmonics = NUM_HARMONICS) {
+  const n = Math.min(samples.length, 4096);
+  const start = Math.max(0, Math.floor((samples.length - n) / 2));
+
+  // Aplicar ventana de Hann para reducir fuga espectral
+  const windowed = new Float32Array(n);
+  let mean = 0;
+  for (let i = 0; i < n; i++) mean += samples[start + i];
+  mean /= n;
+
+  for (let i = 0; i < n; i++) {
+    const w = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (n - 1)));
+    windowed[i] = (samples[start + i] - mean) * w;
+  }
+
+  const rawAmps = new Float32Array(numHarmonics);
+  const rawPhases = new Int16Array(numHarmonics);
+  const nyquist = sampleRate * 0.48;
+
+  for (let i = 0; i < numHarmonics; i++) {
+    const k = i + 1;
+    const baseFreq = k * f0;
+    if (baseFreq >= nyquist) {
+      rawAmps[i] = 0;
+      rawPhases[i] = 0;
+      continue;
+    }
+
+    // Pequeña búsqueda de pico alrededor de k * f0 para compensar ligera inarmonicidad
+    let bestMag = 0;
+    let bestRe = 0;
+    let bestIm = 0;
+    const offsets = [-0.008, 0, 0.008];
+
+    for (const delta of offsets) {
+      const f = baseFreq * (1 + delta);
+      const omega = (2 * Math.PI * f) / sampleRate;
+      let re = 0;
+      let im = 0;
+      for (let t = 0; t < n; t++) {
+        const angle = omega * t;
+        re += windowed[t] * Math.cos(angle);
+        im += windowed[t] * Math.sin(angle);
+      }
+      const mag = Math.hypot(re, im);
+      if (mag > bestMag) {
+        bestMag = mag;
+        bestRe = re;
+        bestIm = im;
+      }
+    }
+
+    rawAmps[i] = bestMag;
+    rawPhases[i] = Math.round((Math.atan2(bestRe, bestIm) * 180) / Math.PI);
+  }
+
+  let maxAmp = 0;
+  for (let i = 0; i < numHarmonics; i++) {
+    if (rawAmps[i] > maxAmp) maxAmp = rawAmps[i];
+  }
+  if (maxAmp <= 0) {
+    return Array.from({ length: numHarmonics }, (_, i) => ({
+      k: i + 1,
+      amp: i === 0 ? 1 : 0,
+      phase: 0,
+      muted: false,
+    }));
+  }
+
+  const harmonics = [];
+  for (let i = 0; i < numHarmonics; i++) {
+    const norm = rawAmps[i] / maxAmp;
+    // Eliminar ruido de fondo muy bajo para obtener un timbre limpio
+    const cleanAmp = norm < 0.025 && i > 0 ? 0 : Number(norm.toFixed(3));
+    harmonics.push({
+      k: i + 1,
+      amp: cleanAmp,
+      phase: cleanAmp > 0 ? rawPhases[i] : 0,
+      muted: false,
+    });
+  }
+
+  return harmonics;
+}
+
+/**
+ * Estima una envolvente ADSR realista a partir de un audio completo grabado o cargado.
+ */
+export function estimateEnvelopeADSR(samples, sampleRate) {
+  const frameSize = Math.max(128, Math.floor(sampleRate * 0.01)); // ventanas de 10 ms
+  const numFrames = Math.floor(samples.length / frameSize);
+  if (numFrames < 5) {
+    return { attack: 0.02, decay: 0.25, sustain: 0.6, release: 0.3 };
+  }
+
+  const env = new Float32Array(numFrames);
+  let peakVal = 0;
+  let peakIdx = 0;
+  for (let i = 0; i < numFrames; i++) {
+    const rms = computeRms(samples, i * frameSize, frameSize);
+    env[i] = rms;
+    if (rms > peakVal) {
+      peakVal = rms;
+      peakIdx = i;
+    }
+  }
+
+  if (peakVal <= 0.005) {
+    return { attack: 0.02, decay: 0.25, sustain: 0.6, release: 0.3 };
+  }
+
+  // Inicio del ataque: primer frame > 10% del pico antes del pico
+  let onsetIdx = 0;
+  for (let i = 0; i <= peakIdx; i++) {
+    if (env[i] >= peakVal * 0.1) {
+      onsetIdx = i;
+      break;
+    }
+  }
+
+  // Fin de la nota: último frame > 8% del pico
+  let endIdx = numFrames - 1;
+  for (let i = numFrames - 1; i >= peakIdx; i--) {
+    if (env[i] >= peakVal * 0.08) {
+      endIdx = i;
+      break;
+    }
+  }
+
+  const attackSec = Math.max(0.005, Math.min(0.5, (peakIdx - onsetIdx) * 0.01));
+  const afterPeakFrames = Math.max(1, endIdx - peakIdx);
+
+  // Medir sostenido promedio en la mitad de la zona posterior al pico
+  const midStart = peakIdx + Math.floor(afterPeakFrames * 0.35);
+  const midEnd = Math.min(endIdx, peakIdx + Math.floor(afterPeakFrames * 0.7));
+  let midSum = 0;
+  let midCount = 0;
+  for (let i = midStart; i <= midEnd; i++) {
+    midSum += env[i];
+    midCount++;
+  }
+  const sustainRatio = midCount > 0 ? Math.max(0.08, Math.min(0.95, (midSum / midCount) / peakVal)) : 0.45;
+  const decaySec = Math.max(0.08, Math.min(1.2, afterPeakFrames * 0.01 * 0.45));
+  const releaseSec = Math.max(0.12, Math.min(1.4, afterPeakFrames * 0.01 * 0.35));
+
+  return {
+    attack: Number(attackSec.toFixed(3)),
+    decay: Number(decaySec.toFixed(3)),
+    sustain: Number(sustainRatio.toFixed(2)),
+    release: Number(releaseSec.toFixed(3)),
+  };
+}
+
+/**
+ * Analiza un AudioBuffer completo (de un archivo o grabación):
+ * localiza el segmento tonal de mayor energía, detecta f0, extrae los 16 armónicos
+ * de Fourier y estima la envolvente ADSR.
+ */
+export function analyzeAudioBufferToFourier(audioBuffer) {
+  const sampleRate = audioBuffer.sampleRate;
+  const channelData = audioBuffer.getChannelData(0);
+
+  // Buscar el bloque de 4096 muestras con mayor energía sostenida
+  const winLen = Math.min(4096, channelData.length);
+  const hop = 512;
+  let bestStart = 0;
+  let bestRms = 0;
+
+  for (let start = 0; start + winLen <= channelData.length; start += hop) {
+    const rms = computeRms(channelData, start, winLen);
+    if (rms > bestRms) {
+      bestRms = rms;
+      bestStart = start;
+    }
+  }
+
+  if (bestRms < 0.008) {
+    throw new Error('El audio es demasiado silencioso para analizar.');
+  }
+
+  // Tomar ligeramente después del pico transitorio para capturar el timbre estable
+  const steadyStart = Math.min(
+    Math.max(0, channelData.length - winLen),
+    bestStart + Math.floor(sampleRate * 0.03)
+  );
+  const segment = channelData.subarray(steadyStart, steadyStart + winLen);
+
+  const f0 = detectFundamentalFreq(segment, sampleRate);
+  if (!f0) {
+    throw new Error('No se pudo detectar una nota afinada clara. Prueba con una sola nota sostenida.');
+  }
+
+  const harmonics = extractFourierHarmonics(segment, sampleRate, f0, NUM_HARMONICS);
+  const adsr = estimateEnvelopeADSR(channelData, sampleRate);
+  const midi = freqToMidi(f0);
+
+  return {
+    f0,
+    midi,
+    noteName: midiToName(midi),
+    harmonics,
+    adsr,
+    sampleRate,
+  };
+}
+
+/**
+ * Analiza un fragmento de muestras en vivo del micrófono.
+ */
+export function analyzeLiveFrameToFourier(samples, sampleRate) {
+  const f0 = detectFundamentalFreq(samples, sampleRate);
+  if (!f0) return null;
+  const harmonics = extractFourierHarmonics(samples, sampleRate, f0, NUM_HARMONICS);
+  const midi = freqToMidi(f0);
+  return {
+    f0,
+    midi,
+    noteName: midiToName(midi),
+    harmonics,
+  };
+}

@@ -10,19 +10,18 @@
 <body>
   <header class="site-header">
     <div class="header-inner">
-      <a class="brand" href="../index.html">
+      <a class="brand" href="../sintetizador.html">
         <span class="brand-mark">Σ</span>
         <span>
           <span class="brand-title">Sintetizador de Fourier</span>
-          <span class="brand-sub">Teoría de la Información y Sistemas de Comunicación</span>
         </span>
       </a>
 
       <nav class="main-nav" aria-label="Navegación principal">
-        <a class="nav-link" href="../index.html">1. Sintetizador</a>
-        <a class="nav-link" href="modulacion.html">2. Modulación y Canal</a>
-        <a class="nav-link" href="partituras.html">3. Partituras y MIDI</a>
-        <a class="nav-link active" href="teoria.html">4. Guía Teórica</a>
+        <a class="nav-link" href="../sintetizador.html">Sintetizador</a>
+        <a class="nav-link" href="modulacion.html">Modulación y Canal</a>
+        <a class="nav-link" href="partituras.html">Partituras y MIDI</a>
+        <a class="nav-link active" href="teoria.html">Guía Teórica</a>
       </nav>
     </div>
   </header>
@@ -125,7 +124,7 @@
           El proyecto evita frameworks complejos y SPA: cada vista es un archivo HTML independiente que comparte el estado mediante <code>localStorage</code>:
         </p>
         <ul class="theory-list">
-          <li><code>index.html</code> + <code>js/page-synth.js</code>: Banco de 16 armónicos, osciloscopio, FFT y ondas por nota.</li>
+          <li><code>sintetizador.html</code> + <code>js/page-synth.js</code>: Teclado sintetizador, instrumentos por Fourier, banco de 16 armónicos, osciloscopio, FFT y ondas por nota.</li>
           <li><code>pages/modulacion.html</code> + <code>js/page-modulation.js</code>: AM, FM, PM, ADSR, LFO, Filtro y Canal AWGN/PCM/Nyquist.</li>
           <li><code>pages/partituras.html</code> + <code>js/page-score.js</code>: Carga de <code>.mid</code>, códigos MIDI y <code>.abc</code>, Piano Roll y exportación <code>.wav</code>.</li>
           <li><code>js/fourier-math.js</code>, <code>js/audio-engine.js</code>, <code>js/score-parser.js</code>, <code>js/visualizers.js</code>: Módulos ES puros y desacoplados.</li>
@@ -136,7 +135,7 @@
 
   <footer class="site-footer">
     <span>Sintetizador de Fourier — Guía Teórica</span>
-    <span><a href="../index.html">← Volver al Sintetizador</a></span>
+    <span><a href="../sintetizador.html">← Volver al Sintetizador</a></span>
   </footer>
 </body>
 </html>
