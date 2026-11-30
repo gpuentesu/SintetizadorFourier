@@ -909,7 +909,10 @@ function animate(now) {
   const effectiveFs = state.channel.sampleRateEnabled ? state.channel.sampleRate : fs;
   els.badgeSampleRate.textContent = `${(effectiveFs / 1000).toFixed(1)} kHz`;
 
-  drawMasterOscilloscope(els.masterOscCanvas, engine.getTimeDomainData(), state, now);
+  drawMasterOscilloscope(els.masterOscCanvas, engine.getTimeDomainData(), state, now, {
+    activeNotes: active,
+    sampleRate: fs,
+  });
   drawMasterSpectrum(els.masterFftCanvas, engine.getFrequencyData(), fs, state.harmonics);
   noteCards.sync(active, now);
 

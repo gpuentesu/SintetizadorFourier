@@ -49,24 +49,97 @@ function drawGrid(ctx, w, h, cols = 8, rows = 4) {
 
 /**
  * Osciloscopio maestro en tiempo real.
- * Si no hay audio sonando, dibuja la onda teórica de Fourier (referencia C4).
+ * Cuando suena una sola nota sostenida, muestra exactamente 1 periodo completo (T = 1/f0).
+ * Si suenan varias notas, muestra la superposición polifónica.
+ * Si no hay audio sonando, dibuja 1 periodo de la onda teórica de Fourier.
  */
-export function drawMasterOscilloscope(canvas, timeData, state, animTime = 0) {
+export function drawMasterOscilloscope(
+  canvas,
+  timeData,
+  state,
+  animTime = 0,
+  options = null
+) {
   const { ctx, w, h } = prepareCanvas(canvas);
   drawGrid(ctx, w, h, 10, 4);
 
   let hasSignal = false;
+  let peakAbs = 0;
   if (timeData) {
     for (let i = 0; i < timeData.length; i++) {
-      if (Math.abs(timeData[i]) > 0.002) {
-        hasSignal = true;
-        break;
-      }
+      const a = Math.abs(timeData[i]);
+      if (a > peakAbs) peakAbs = a;
+      if (a > 0.002) hasSignal = true;
     }
   }
 
+  const activeNotes = options?.activeNotes || [];
+  const sampleRate = options?.sampleRate || 44100;
+  const singleNote = activeNotes.length === 1 ? activeNotes[0] : null;
+
   if (hasSignal && timeData) {
-    // Trigger por cruce ascendente por cero para estabilizar la forma de onda
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.2;
+    ctx.shadowColor = 'rgba(56, 189, 248, 0.5)';
+    ctx.shadowBlur = 8;
+
+    if (singleNote && singleNote.freq > 20) {
+      // Exactamente 1 periodo completo de la nota sostenida: T = fs / f0 muestras
+      const periodSamples = sampleRate / singleNote.freq;
+      const searchEnd = Math.min(
+        timeData.length - Math.ceil(periodSamples) - 2,
+        Math.ceil(periodSamples * 1.5)
+      );
+
+      // Buscar el cruce ascendente por cero con mayor pendiente para un disparo estable
+      let bestIdx = 1;
+      let bestSlope = -1;
+      for (let i = 1; i < Math.max(2, searchEnd); i++) {
+        if (timeData[i - 1] <= 0 && timeData[i] > 0) {
+          const slope = timeData[i] - timeData[i - 1];
+          if (slope > bestSlope) {
+            bestSlope = slope;
+            bestIdx = i;
+          }
+        }
+      }
+
+      const v0 = timeData[bestIdx - 1];
+      const v1 = timeData[bestIdx];
+      const frac = v1 !== v0 ? Math.max(0, Math.min(1, -v0 / (v1 - v0))) : 0;
+      const startPos = bestIdx - 1 + frac;
+
+      const drawPoints = 240;
+      const ampScale = (h * 0.4) / Math.max(0.18, peakAbs);
+
+      ctx.beginPath();
+      for (let p = 0; p < drawPoints; p++) {
+        const pos = startPos + (p / (drawPoints - 1)) * periodSamples;
+        const idx = Math.floor(pos);
+        const f = pos - idx;
+        const sA = timeData[Math.min(timeData.length - 1, Math.max(0, idx))];
+        const sB = timeData[Math.min(timeData.length - 1, Math.max(0, idx + 1))];
+        const val = sA + (sB - sA) * f;
+        const x = (p / (drawPoints - 1)) * w;
+        const y = h / 2 - val * ampScale;
+        if (p === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      const periodMs = 1000 / singleNote.freq;
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+      ctx.font = '11px ui-monospace, monospace';
+      ctx.fillText(
+        `1 periodo · T = ${periodMs.toFixed(2)} ms · ${singleNote.name} · ${singleNote.freq.toFixed(1)} Hz`,
+        10,
+        h - 10
+      );
+      return;
+    }
+
+    // Superposición polifónica (2 o más notas)
     let trigger = 0;
     for (let i = 1; i < timeData.length / 2; i++) {
       if (timeData[i - 1] <= 0 && timeData[i] > 0) {
@@ -75,10 +148,6 @@ export function drawMasterOscilloscope(canvas, timeData, state, animTime = 0) {
       }
     }
     const viewLen = Math.min(768, timeData.length - trigger);
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 2.2;
-    ctx.shadowColor = 'rgba(56, 189, 248, 0.5)';
-    ctx.shadowBlur = 8;
     ctx.beginPath();
     for (let i = 0; i < viewLen; i++) {
       const x = (i / (viewLen - 1)) * w;
@@ -89,8 +158,8 @@ export function drawMasterOscilloscope(canvas, timeData, state, animTime = 0) {
     ctx.stroke();
     ctx.shadowBlur = 0;
   } else {
-    // Vista previa teórica de la serie de Fourier actual (f0 = 261.63 Hz)
-    const preview = sampleNoteWaveform(261.63, state, 300, 2.5, animTime * 0.0005);
+    // Vista previa teórica de 1 periodo de la serie de Fourier actual
+    const preview = sampleNoteWaveform(261.63, state, 240, 1.0, 0);
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 4]);
@@ -106,7 +175,7 @@ export function drawMasterOscilloscope(canvas, timeData, state, animTime = 0) {
 
     ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
     ctx.font = '11px ui-monospace, monospace';
-    ctx.fillText('Vista previa de Fourier — toca una tecla', 10, h - 10);
+    ctx.fillText('1 periodo de Fourier — toca una tecla', 10, h - 10);
   }
 }
 
@@ -182,7 +251,7 @@ export function drawIndividualNoteWaves(waveCanvas, specCanvas, f0, state, animT
     const { ctx, w, h } = prepareCanvas(waveCanvas);
     drawGrid(ctx, w, h, 6, 2);
 
-    const samples = sampleNoteWaveform(f0, state, 220, 2.2, animTime * 0.0004);
+    const samples = sampleNoteWaveform(f0, state, 220, 1.0, 0);
     ctx.strokeStyle = '#34d399';
     ctx.lineWidth = 1.9;
     ctx.shadowColor = 'rgba(52, 211, 153, 0.45)';

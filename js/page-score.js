@@ -290,7 +290,10 @@ function animate(nowMs) {
     dur,
     activeMidiSet
   );
-  drawMasterOscilloscope(els.scoreOscCanvas, engine.getTimeDomainData(), state, nowMs);
+  drawMasterOscilloscope(els.scoreOscCanvas, engine.getTimeDomainData(), state, nowMs, {
+    activeNotes: active,
+    sampleRate: engine.getSampleRate(),
+  });
   noteCards.sync(active, nowMs);
 
   requestAnimationFrame(animate);
