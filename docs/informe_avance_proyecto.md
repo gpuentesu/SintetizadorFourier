@@ -1,84 +1,121 @@
-# Informe de Avance del Proyecto Final — TISC
+# Preinforme de Avance del Proyecto Final
 
-**Proyecto:** Sintetizador de Fourier Multipagina con Modulacion, Canal de Comunicacion y Partituras MIDI  
-**Asignatura:** Teoria de la Informacion y Sistemas de Comunicacion  
-**Estudiante(s):** `[Tu Nombre Completo / Grupo]`  
-**Docente:** `[Nombre del Profesor]`  
-**Fecha:** 30 de noviembre de 2026  
-**Estado actual:** **Avance positivo (~75% – 80% completado) — Prototipo operativo, aun sin finalizar.**
+| Campo | Detalle |
+| :--- | :--- |
+| Proyecto | Sintetizador de Fourier multipagina con modulacion, simulacion de canal y secuenciador MIDI |
+| Asignatura | Teoria de la Informacion y Sistemas de Comunicacion |
+| Integrantes | Stephan A.R.Garcia M. y Gabriel Jeronimo Puentes Umbarila |
+| Fecha | 2 de diciembre de 2026 |
+| Repositorio | `https://github.com/gpuentesu/SintetizadorFourier` |
+| Rama activa | `feat/sintetizador-fourier-mpa` |
+| Avance estimado | 85% |
 
----
+## 1. Objetivo del preinforme
 
-## 1. Situacion general del proyectto
+Presentar el estado actual del desarrollo del sintetizador de Fourier, detallando la estrucutra implementada por modulo, los resultados de las pruebas tecnicas realziadas hasta la fecha y las tareas pendientes para la entrega definitiva del proyectto.
 
-El desarrollo del sintetizador va por muy buen camino y ya cuenta con una version funcional de los modulos principales en la rama `feat/sintetizador-fourier-mpa` del repositorio en GitHub (`https://github.com/gpuentesu/SintetizadorFourier`). Decidimos trabajarlo como aplicacion **multipagina (MPA)** en HTML5, CSS3 y JavaScript puro con Web Audio API, sin frameworks externos, para que todo el flujo de señal y cada ecuacion del curso sean transparentes y faciles de explicar.
+## 2. Alcance y arquitectura implementada
 
-Si bien la base tecnica ya corre, suena y grafica en tiempo real, **el proyecto todavia no esta terminado**: nos queda la fase de pruebas exhaustivas en varios navegadores, control de saturacion en polifonia densa, pruebas con archivos `.mid` multipista complejos, recoleccion de evidencias numericas/visuales y el cierre de la presentacion final.
+El sistema se implemento como una aplicacon web multipagina en HTML5, CSS3 y JavaScript modular usando la Web Audio API, sin librerias externas. La separacion en paginas independintes permite dividir la sintesis, la modulacon de canal, la reproducion de partitruas y la documentacion teorica, compartiendo la configuracon mediante `localStorage`.
 
----
+Estructura actual de modulos principales:
 
-## 2. Procedimiento seguido y avances detallados por modulo
+- `sintetizador.html` y `js/page-synth.js`: consola del teclado sintetizdor, selector de 47 instrumentos, mezclador de 16 armonicos, clonador de timbre y guia de utilizacon.
+- `index.html`: redireccion directa hacia `sintetizador.html`.
+- `pages/modulacion.html` y `js/page-modulation.js`: controles de envolvente ADSR, filtro, LFO, AM, FM, PM y simulador de canal.
+- `pages/partituras.html` y `js/page-score.js`: secuenciador MIDI/ABC, biblioteca de 12 piezas completas y exportacon de audio WAV.
+- `pages/teoria.html`: referencia de ecuaciones y correspondencia con el codigo fuente.
+- `js/fourier-math.js`, `js/state.js`, `js/audio-engine.js`, `js/visualizers.js`, `js/timbre-cloner.js`, `js/score-parser.js` y `js/builtin-scores.js`: nucleo matematico, motor de audio y utilidades DSP.
 
-### 2.1 Nucleo matematico y transformacion de formulas (`js/fourier-math.js` y `js/state.js`)
-Lo primero que hicimos fue programar aparte toda la matematica pura para poder probarla sin depender del navegador:
-- **De amplitud-fase a coeficientes de Fourier:** Partiendo de $A_k\sin(2\pi k f_0 t + \varphi_k)$, aplicamos $\sin(\alpha+\beta)=\sin\alpha\cos\beta+\cos\alpha\sin\beta$ para entregar los arreglos `real[k] = A_k * sin(phi)` e `imag[k] = A_k * cos(phi)` que exige `PeriodicWave`.
-- **Conversion MIDI a frecuencia:** Implementamos $f_0(m) = 440\cdot 2^{(m-69)/12}$ y su conversion a nombre musical (`60 -> C4 = 261.63 Hz`, `69 -> A4 = 440.00 Hz`).
-- **Metricas de Teoria de la Informacion:**
-  - Entropia espectral: $H = -\sum p_k\log_2(p_k)$ con $p_k = A_k^2 / \sum A_j^2$. En las pruebas con Node.js, la onda diente de sierra por defecto (16 armonicos) arrojo **$H = 1.952\text{ bits}$**.
-  - Capacidad de Shannon-Hartley: $C = B\log_2(1 + 10^{\text{SNR}_{\text{dB}}/10})$. Con el canal por defecto sin ruido ($B=8500\text{ Hz}$ y referencia $60\text{ dB}$) nos dio **$169.4\text{ kbps}$**, y al bajar a $22\text{ dB}$ cae a **$62.2\text{ kbps}$**.
-  - Cuantizacion PCM: $\text{SQNR} = 6.02n + 1.76\text{ dB}$ (para 6 bits da **$37.88\text{ dB}$**).
-  - Regla de Carson en FM: $BW_{FM} = 2 f_m(\beta + 1)$ (para A4 con ratio $2.0$ y $\beta = 1.8$ da **$4928\text{ Hz}$**).
-- **Estado compartido entre paginas:** En `js/state.js` se configuraron 8 presets de Fourier y guardado automatico en `localStorage` para mantener sincronizadas las 4 paginas HTML.
+## 3. Desarrollo tecnico por modulo
 
-### 2.2 Motor de audio polifonico y cadena DSP (`js/audio-engine.js`)
-Montamos la cadena de nodos de Web Audio API paso a paso:
-1. Cada nota disparada crea su oscilador portador con `PeriodicWave`, sus osciladores moduladores de **FM**, **PM** y **AM**, y su envolvente **ADSR** independiente.
-2. Todas las voces entran al bus maestro y pasan por: **Filtro Biquad** (LPF, HPF, BPF, Notch) $\rightarrow$ **Cuantizador PCM** (`WaveShaperNode` con curva en escalera de $2^n$ niveles) $\rightarrow$ **Submuestreador** (retencion de orden cero para demostrar *aliasing* cuando $f_s < 2 f_{\max}$) $\rightarrow$ **Inyeccion de ruido AWGN** escalado por SNR $\rightarrow$ **LFO global** $\rightarrow$ **AnalyserNode (FFT de 2048 puntos)**.
-3. Adicionalmente implementamos `renderScoreToWav()` con `OfflineAudioContext` para exportar cualquier partitura sintetizada a un archivo `.wav` PCM de 16 bits.
+### 3.1 Nucleo matematico y metricas de informacion (`js/fourier-math.js`)
 
-### 2.3 Visualizacion y ondas individuales por nota (`js/visualizers.js` y `js/ui-common.js`)
-- Se programo el osciloscopio maestro con deteccion de cruce ascendente por cero (*trigger*) y el analizador FFT en tiempo real.
-- Se creo `NoteWaveCardsManager`: cada nota activa (ya sea tocada desde el piano o desde una partitura) despliega su **propia tarjeta** con su forma de onda individual $x(t)$ (reflejando Fourier + AM/FM/PM + cuantizacion + ruido), su espectro discreto ($f_0 \dots 16f_0$), periodo $T$, entropia $H$ y alerta automatica de **Nyquist / ALIASING**. Ademas se agrego boton de *Fijar* para dejar varias notas en pantalla y compararlas.
+Se implementaron las funciones matematicas puras para sintesis y analisis de señal:
 
-### 2.4 Secuenciador de partituras, codigos MIDI y sinfonias (`js/score-parser.js`)
-Programamos un parser nativo sin librerias externas que detecta y decodifica:
-- Archivos binarios **`.mid` / `.midi`** (SMF 0 y 1, cabeceras `MThd`/`MTrk`, deltas de longitud variable y eventos de tempo).
-- Listas de **codigos MIDI** en `.txt`, `.csv` y `.json`.
-- Partituras en notacion **`.abc`**.
+- Transformacion de forma amplitud-fase $A_k \sin(2\pi k f_0 t + \varphi_k)$ a coeficientes $a_k = A_k \sin(\varphi_k)$ y $b_k = A_k \cos(\varphi_k)$ requeridos por `PeriodicWave`.
+- Conversion de codigo MIDI a frecuencia fundamental mediante $f_0(m) = 440 \cdot 2^{(m-69)/12}$ y mapeo bidirecional a notacion musical.
+- Calculo de entropia espectral de Shannon $H = -\sum p_k \log_2(p_k)$ a partir de la potencia normalizada de cada armonico activo.
+- Calculo de capacidad de canal de Shannon-Hartley $C = B \log_2(1 + \text{SNR})$, relacion señal a ruido de cuantiazcion PCM $\text{SQNR} = 6.02n + 1.76\text{ dB}$ y ancho de banda de Carson $BW_{FM} = 2 f_m(\beta + 1)$.
 
-Tambien preparamos archivos de prueba y **4 sinfonias famosas en codigos MIDI** dentro de `examples/` y como botones rapidos en `pages/partituras.html`. Todas pasaron las pruebas de decodificacion en Node.js:
+### 3.2 Libreria de instrumentos y gestion de estado (`js/state.js`)
 
-| Archivo / Obra | Formato | Eventos decodificados | Duracion |
-| :--- | :---: | :---: | :---: |
-| `beethoven_sinfonia_5.txt` (Sinfonia n.º 5) | Códigos MIDI | 30 notas | 7.96 s |
-| `mozart_sinfonia_40.txt` (Sinfonia n.º 40) | Códigos MIDI | 39 notas | 10.20 s |
-| `dvorak_nuevo_mundo.txt` (Sinfonia n.º 9) | Códigos MIDI | 28 notas | 15.35 s |
-| `haydn_sorpresa_94.txt` (Sinfonia n.º 94) | Códigos MIDI | 27 notas | 10.45 s |
-| `melodia_ejemplo.mid` | MIDI binario SMF 0 | 7 notas | 2.25 s |
-| `canon_pachelbel.abc` | Partitura ABC | 32 notas | 17.06 s |
+Se construyo un catalogo de 47 instrumentos orgnaizados en 7 familias: cuerdas y guitarras, teclas, vientos madera, metales, voces y coros, percusion melodica, y sintetizador y ondas base. Cada instrumneto define sus 16 amplitudes y fases de Fourier, envolvente ADSR, frecuenica de corte del filtro, resonancia, unisono y vibrato. Las voces humanas (`Voz A`, `Voz E`, `Voz I`, `Voz O`, `Voz U` y `Coro mixto`) se modelaron ubicando picos de amplitud en los armoncios correspondientes a sus regiones formantes.
 
----
+### 3.3 Motor de audio polifonico y cadena DSP (`js/audio-engine.js`)
 
-## 3. Que nos falta por terminar (Plan para la recta final)
+Cada nota activa instancia un oscilador portador con `PeriodicWave`, un segundo oscilador de Fourier desafinado cuando el paramtero de unisono esta activo, moduladores opcionales de FM, PM y AM, y su envolvente ADSR individula. Se incorporaron modo polifonico y monofonico, deslizamiento de frecuenica por portamento y pedal de sustain restringido a notas del teclado en vivo para no interferir con la reproduccion de partitruas.
 
-Aunque el avance es muy solido, aun nos faltan estos puntos para cerrar el proyecto al 100%:
+La suma de voces recorre la cadena maestra: filtro biquad, cuantizador PCM por escalera en `WaveShaperNode`, submuestreador por retencion de orden cero para demostrar aliasing, inyeccion de ruido AWGN segun SNR, LFO global y nodo `AnalyserNode` de 2048 muestras. Se mantiene la funcion `renderScoreToWav()` sobre `OfflineAudioContext` para exportar secuencias a formato WAV PCM de 16 bits.
 
-1. **Control de ganancia dinamica (anti-*clipping*):** En acordes de 6 o mas notas con volumen alto y ruido AWGN activado puede presentarse saturacion; falta insertar un `DynamicsCompressorNode` antes de la salida maestra.
-2. **Pruebas de compatibilidad entre navegadores:** Validar audio, latencia del teclado y escalado HiDPI de los canvas en Chrome, Firefox y Edge, y pulir el diseño responsivo en pantallas de portatiles pequeños.
-3. **Pruebas de estres con archivos `.mid` externos multipista:** Probar partituras MIDI largas con multiples canales y cambios de tempo seguidos para verificar que el secuenciador no pierda sincronia.
-4. **Documentacion de experimentos y capturas:** Registrar tablas comparativas con capturas reales del osciloscopio y FFT (ej. antes y despues del *aliasing*, comparacion de entropia entre presets) para anexarlas al informe final y las diapositivas.
-5. **Integracion final en GitHub y ensayo:** Hacer `merge` de la rama `feat/sintetizador-fourier-mpa` hacia `main` una vez cerradas las pruebas y ensayar la sustentacion en vivo.
+### 3.4 Teclado sintetizador y visualizacion (`sintetizador.html`, `js/page-synth.js`, `js/visualizers.js`)
 
----
+Se rediseño la interfaz principal eliminando bloques de portada y dejando la consola del sintetizador de acceso directo. El teclado soporta raton, pantalla tactil y teclado fisico de PC, con cambio de octava, generador de acordes automaticos, arpegiador con control de BPM y atajos de teclado para sustain y octava. Tambien se incluyo una seccion de guia de utilizacion que describe la funcion de cada slider y control.
 
-## 4. Tabla resumen de porcentaje de avance
+En la parte de visualizacon, el osciloscopio maestro detecta cuando suena una sola nota sostenida y ajusta la ventana a exactamente un periodo completo $T = f_s / f_0$ usando cruce ascendente por cero de mayor pendiente e interpolacon submuestra. Cuando suenan dos o mas notas cambia a vista de superposicion polifonica. Las tarjetas individuales por nota muestran un periodo estable, espectro discreto, periodo en milisegundos, entropia y estado de Nyquist.
 
-| Componente | Avance | Estado actual |
+### 3.5 Clonacion de timbre por analisis de Fourier (`js/timbre-cloner.js`)
+
+Se implementdo un modulo para escuchar un instrumento real y replicarlo en el sintetizdor mediante dos vias: entrada de microfono en tiempo real y carga de archivos de audio (`.wav`, `.mp3`, `.ogg`, `.m4a`). El procedimineto sigue tres etapas:
+
+1. Deteccion de frecuencia fundamental $f_0$ entre 65 Hz y 1200 Hz aplicando funcion de diferencia media acumulativa normalizada tipo YIN con interpolacon parabolica.
+2. Proyeccion DFT con ventana de Hann sobre los multiplos $k \cdot f_0$ ($k = 1 \dots 16$) para obtener amplitud normalizada $A_k$ y fase $\varphi_k$.
+3. Estimacion de la envolvente ADSR a partir de la energia RMS por ventanas de 10 ms en archivos cargados.
+
+El sistema permite reproducir el audio original y la replica de Fourier en la misma nota para comparacon directa.
+
+### 3.6 Secuenciador y biblioteca de piezas (`js/score-parser.js`, `js/builtin-scores.js`, `js/page-score.js`)
+
+El parser nativo decodifica archivos binarios `.mid`/`.midi`, listas de codigos MIDI en `.txt`/`.csv`/`.json` y notacion `.abc`. Se amplio la biblioteca interna a 12 piezas polifonicas completas con duracon superior a un minuto, cada una asociada a un instrumneto recomendado de Fourier que se aplica de forma automatica al seleccionarla, con opcion de cambiar a cualquiera de los 47 instrumentos desde la misma pagina.
+
+## 4. Resultados de verificacion tecnica
+
+Todas las verificaciones de sintaxis de modulos JavaScript y correspondencia de identificadores DOM entre archivos HTML y scripts se ejecutaron sin errores.
+
+### 4.1 Verificacion numerica de metricas y clonador DSP
+
+- Prueba sintetica del clonador sobre una suma conocida de senoides a $f_0 = 220\text{ Hz}$ con amplitudes $[1.00, 0.50, 0.33, 0.00, 0.25]$: frecuencia estimada $220.00\text{ Hz}$ y amplitudes recuperadas $[1.00, 0.50, 0.33, 0.00, 0.25]$.
+- Entropia espectral de onda diente de sierra con 16 armoncios: $1.952\text{ bits}$.
+- Capacidad de Shannon-Hartley con $B = 8500\text{ Hz}$: $169.4\text{ kbps}$ a $60\text{ dB}$ y $62.2\text{ kbps}$ a $22\text{ dB}$.
+- SQNR teorico en cuantiazcion de 6 bits: $37.88\text{ dB}$.
+
+### 4.2 Verificacion de la biblioteca de piezas completas
+
+| Pieza | Duracion | Notas | Instrumento recomendado |
+| :--- | :---: | :---: | :--- |
+| Beethoven - Para Elisa | 88.5 s | 420 | Piano de cola |
+| Satie - Gymnopedie n. 1 | 85.4 s | 199 | Piano electrico |
+| Pachelbel - Canon en Re mayor | 78.2 s | 272 | Violin |
+| Bach - Preludio n. 1 en Do mayor | 75.6 s | 517 | Guitarra clasica |
+| Dvorak - Sinfonia del Nuevo Mundo | 74.8 s | 100 | Corno frances |
+| Mozart - Marcha Turca | 70.2 s | 489 | Clavicembalo |
+| Coral Polifonico en La menor | 70.0 s | 174 | Coro mixto |
+| Beethoven - Oda a la Alegria | 69.2 s | 205 | Organo de tubos |
+| Vivaldi - La Primavera | 66.6 s | 329 | Flauta traversa |
+| Mozart - Sinfonia n. 40 | 63.1 s | 234 | Violin |
+| Bach - Toccata y Fuga en Re menor | 63.0 s | 200 | Organo de tubos |
+| Beethoven - Sinfonia n. 5 | 62.8 s | 215 | Trompeta |
+
+## 5. Pendientes para entrega final
+
+1. Insertar un nodo `DynamicsCompressorNode` antes de la salida maestra para evitar saturacon cuando se tocan acordes densos con ruido AWGN activo.
+2. Completar pruebas de latencia de teclado, permisos de microfono y escalado de canvas en Chrome, Firefox y Edge.
+3. Probar archivos `.mid` externos multipista con multiples cambios de tempo para validar sincronia prolongada del secuencidor.
+4. Recopilar capturas reales de osciloscopio, FFT, aliasing y clonacion de instrumneto para el documento final y la presentacon.
+5. Integrar la rama `feat/sintetizador-fourier-mpa` en `main` tras finalizar las pruebas de campo.
+
+## 6. Resumen de avance por componente
+
+| Componente | Avance | Estado |
 | :--- | :---: | :--- |
-| Nucleo matematico (`fourier-math.js`, `state.js`) | 95% | Probado en Node.js, formulas verificadas |
-| Motor Web Audio + Modulacion + Canal (`audio-engine.js`) | 85% | Operativo, falta compresor anti-clipping |
-| Visualizadores + Ondas individuales por nota | 90% | Funcionando, falta pulido responsivo |
-| Parser MIDI/ABC + Sinfonias + Exportar WAV | 85% | Probado con ejemplos, faltan `.mid` largos |
-| Pruebas en navegadores, informe final y sustentacion | 45% | En progreso, pendiente de cierre |
+| Nucleo matematico y metricas (`fourier-math.js`) | 95% | Verificado en pruebas unitarias |
+| Libreria de 47 instrumentos y estado (`state.js`) | 95% | Completo y sincronizado |
+| Motor Web Audio, modulacion y canal (`audio-engine.js`) | 90% | Operativo, pendiente compresor maestro |
+| Clonador de timbre por Fourier (`timbre-cloner.js`) | 90% | Validado en señal sintetica, faltan pruebas con varios microfonos |
+| Teclado sintetizador y visualizacion (`sintetizador.html`, `visualizers.js`) | 90% | Operativo con vista de un periodo y guia de uso |
+| Secuenciador y 12 piezas de mas de 1 min (`builtin-scores.js`, `page-score.js`) | 90% | Verificado, faltan pruebas con MIDI externos largos |
+| Pruebas en navegadores, informe final y sustentacion | 55% | En ejecucon |
 
-**Conclusion del avance:** Vamos muy bien en la parte tecnica y matematica, con un prototipo ya demostrable; nos queda enfocarnos en pruebas de borde, pulido de audio/interfaz y documentacion final para completar el 100%.
+## 7. Observaciones finales
+
+El prototipo cuenta con todos los modulos funcionales integrados en la rama de desarrollo y cubre sintesis aditiva de Fourier, modulacion analogica, simulacion de canal, clonacion de timbre y reproducion de partituras largas. El trabajo restante se concentra en control de saturacion en salida maestra, pruebas cruzadas en navegadores y cierre documental para la sustentacon.

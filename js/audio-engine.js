@@ -38,6 +38,14 @@ export class FourierAudioEngine {
     this.lastFreq = null;
     this.listeners = new Set();
 
+    // Modo de fuente de voz: síntesis aditiva de Fourier o muestra grabada afinada en teclado
+    this.playbackSource = 'fourier'; // 'fourier' | 'sampler'
+    this.sampleBuffer = null;
+    this.sampleBaseFreq = 261.63;
+    this.sampleLoop = false;
+    this.sampleLoopStart = 0;
+    this.sampleLoopEnd = 0;
+
     // Estado interno para submuestreo (retención de orden cero)
     this._holdCounter = 0;
     this._holdSampleL = 0;
@@ -151,6 +159,22 @@ export class FourierAudioEngine {
     this.analyser.connect(ctx.destination);
   }
 
+  setSampleBuffer(audioBuffer, baseFreq = 261.63, opts = {}) {
+    this.sampleBuffer = audioBuffer || null;
+    this.sampleBaseFreq = Math.max(40, baseFreq || 261.63);
+    if (opts.loop !== undefined) this.sampleLoop = Boolean(opts.loop);
+    if (opts.loopStart !== undefined) this.sampleLoopStart = Math.max(0, opts.loopStart);
+    if (opts.loopEnd !== undefined) this.sampleLoopEnd = Math.max(0, opts.loopEnd);
+  }
+
+  setPlaybackSource(mode) {
+    this.playbackSource = mode === 'sampler' && this.sampleBuffer ? 'sampler' : 'fourier';
+  }
+
+  setSampleLoop(enabled) {
+    this.sampleLoop = Boolean(enabled);
+  }
+
   /**
    * Reconstruye la tabla `PeriodicWave` de Fourier a partir de los armónicos actuales
    * y actualiza inmediatamente todas las voces activas.
@@ -162,6 +186,7 @@ export class FourierAudioEngine {
       disableNormalization: false,
     });
     for (const voice of this.activeVoices.values()) {
+      if (!voice.isOscillator) continue;
       try {
         voice.carrier.setPeriodicWave(this.periodicWave);
         if (voice.unisonOsc) {
@@ -321,15 +346,11 @@ export class FourierAudioEngine {
 
     const unisonAmount = Math.max(0, Math.min(1, synthCfg.unison || 0));
     const spreadCents = unisonAmount * 18;
+    const useSampler = this.playbackSource === 'sampler' && Boolean(this.sampleBuffer);
 
-    // Oscilador portador con la Serie de Fourier exacta
-    const carrier = ctx.createOscillator();
-    carrier.setPeriodicWave(this.periodicWave);
-    carrier.frequency.setValueAtTime(startFreq, now);
-    if (glide > 0.002 && startFreq !== freq) {
-      carrier.frequency.exponentialRampToValueAtTime(freq, now + glide);
-    }
-    carrier.detune.setValueAtTime(s.detuneCents - spreadCents * 0.5, now);
+    let carrier;
+    const extraOscs = [];
+    let unisonOsc = null;
 
     // Modulación de amplitud (AM)
     const amNode = ctx.createGain();
@@ -337,47 +358,94 @@ export class FourierAudioEngine {
 
     // Envolvente ADSR
     const envGain = ctx.createGain();
-    const peakGain = Math.max(0.02, Math.min(1, velocity)) * 0.45;
-    const attack = Math.max(0.004, s.adsr.attack);
+    const peakGain = Math.max(0.02, Math.min(1, velocity)) * (useSampler ? 0.82 : 0.45);
+    const attack = useSampler ? Math.max(0.004, Math.min(0.12, s.adsr.attack)) : Math.max(0.004, s.adsr.attack);
     const decay = Math.max(0.005, s.adsr.decay);
-    const sustainLevel = Math.max(0.0001, peakGain * s.adsr.sustain);
+    const sustainLevel = Math.max(0.0001, peakGain * (useSampler ? Math.max(0.65, s.adsr.sustain) : s.adsr.sustain));
 
     envGain.gain.setValueAtTime(0.0001, now);
     envGain.gain.linearRampToValueAtTime(peakGain, now + attack);
     envGain.gain.exponentialRampToValueAtTime(sustainLevel, now + attack + decay);
 
-    const extraOscs = [];
-    let unisonOsc = null;
+    if (useSampler) {
+      const targetRate = Math.max(0.125, Math.min(8, freq / this.sampleBaseFreq));
+      const startRate = Math.max(0.125, Math.min(8, startFreq / this.sampleBaseFreq));
 
-    if (unisonAmount > 0.01) {
-      const mainMix = ctx.createGain();
-      mainMix.gain.value = 0.65;
-      const uniMix = ctx.createGain();
-      uniMix.gain.value = 0.52;
+      const createSampleNode = (detuneVal) => {
+        const src = ctx.createBufferSource();
+        src.buffer = this.sampleBuffer;
+        src.playbackRate.setValueAtTime(startRate, now);
+        if (glide > 0.002 && startRate !== targetRate) {
+          src.playbackRate.exponentialRampToValueAtTime(targetRate, now + glide);
+        }
+        src.detune.setValueAtTime(detuneVal, now);
+        if (this.sampleLoop && this.sampleBuffer.duration > 0.12) {
+          src.loop = true;
+          src.loopStart = Math.min(this.sampleLoopStart, this.sampleBuffer.duration * 0.6);
+          src.loopEnd =
+            this.sampleLoopEnd > src.loopStart + 0.05
+              ? Math.min(this.sampleLoopEnd, this.sampleBuffer.duration)
+              : this.sampleBuffer.duration;
+        }
+        return src;
+      };
 
-      unisonOsc = ctx.createOscillator();
-      unisonOsc.setPeriodicWave(this.periodicWave);
-      unisonOsc.frequency.setValueAtTime(startFreq, now);
-      if (glide > 0.002 && startFreq !== freq) {
-        unisonOsc.frequency.exponentialRampToValueAtTime(freq, now + glide);
+      carrier = createSampleNode(s.detuneCents - spreadCents * 0.5);
+      if (unisonAmount > 0.01) {
+        const mainMix = ctx.createGain();
+        mainMix.gain.value = 0.68;
+        const uniMix = ctx.createGain();
+        uniMix.gain.value = 0.5;
+        unisonOsc = createSampleNode(s.detuneCents + spreadCents * 0.5);
+        carrier.connect(mainMix);
+        unisonOsc.connect(uniMix);
+        mainMix.connect(amNode);
+        uniMix.connect(amNode);
+        unisonOsc.start(now);
+        extraOscs.push(unisonOsc);
+      } else {
+        carrier.connect(amNode);
       }
-      unisonOsc.detune.setValueAtTime(s.detuneCents + spreadCents * 0.5, now);
-
-      carrier.connect(mainMix);
-      unisonOsc.connect(uniMix);
-      mainMix.connect(amNode);
-      uniMix.connect(amNode);
-      unisonOsc.start(now);
-      extraOscs.push(unisonOsc);
     } else {
-      carrier.connect(amNode);
+      // Oscilador portador con la Serie de Fourier exacta
+      carrier = ctx.createOscillator();
+      carrier.setPeriodicWave(this.periodicWave);
+      carrier.frequency.setValueAtTime(startFreq, now);
+      if (glide > 0.002 && startFreq !== freq) {
+        carrier.frequency.exponentialRampToValueAtTime(freq, now + glide);
+      }
+      carrier.detune.setValueAtTime(s.detuneCents - spreadCents * 0.5, now);
+
+      if (unisonAmount > 0.01) {
+        const mainMix = ctx.createGain();
+        mainMix.gain.value = 0.65;
+        const uniMix = ctx.createGain();
+        uniMix.gain.value = 0.52;
+
+        unisonOsc = ctx.createOscillator();
+        unisonOsc.setPeriodicWave(this.periodicWave);
+        unisonOsc.frequency.setValueAtTime(startFreq, now);
+        if (glide > 0.002 && startFreq !== freq) {
+          unisonOsc.frequency.exponentialRampToValueAtTime(freq, now + glide);
+        }
+        unisonOsc.detune.setValueAtTime(s.detuneCents + spreadCents * 0.5, now);
+
+        carrier.connect(mainMix);
+        unisonOsc.connect(uniMix);
+        mainMix.connect(amNode);
+        uniMix.connect(amNode);
+        unisonOsc.start(now);
+        extraOscs.push(unisonOsc);
+      } else {
+        carrier.connect(amNode);
+      }
     }
 
     amNode.connect(envGain);
     envGain.connect(this.voiceBus);
 
-    // FM: Δf = β * f_m
-    if (s.fm.enabled && s.fm.index > 0) {
+    // FM: Δf = β * f_m (en modo oscilador Fourier)
+    if (!useSampler && s.fm.enabled && s.fm.index > 0) {
       const fmOsc = ctx.createOscillator();
       const fmGain = ctx.createGain();
       const fmFreq = s.fm.useRatio ? freq * s.fm.ratio : s.fm.freq;
@@ -392,7 +460,7 @@ export class FourierAudioEngine {
     }
 
     // PM: equivalente en frecuencia instantánea a Δf = Δφ * f_pm
-    if (s.pm.enabled && s.pm.deviation > 0) {
+    if (!useSampler && s.pm.enabled && s.pm.deviation > 0) {
       const pmOsc = ctx.createOscillator();
       const pmGain = ctx.createGain();
       const pmFreq = s.pm.useRatio ? freq * s.pm.ratio : s.pm.freq;
@@ -437,11 +505,30 @@ export class FourierAudioEngine {
       freq,
       velocity,
       startedAt: performance.now(),
+      isOscillator: !useSampler,
       carrier,
       unisonOsc,
       envGain,
       extraOscs,
     };
+
+    if (useSampler && !this.sampleLoop) {
+      carrier.onended = () => {
+        if (this.activeVoices.get(key) === voice) {
+          this.activeVoices.delete(key);
+          this.sustainedKeys.delete(key);
+          for (const osc of extraOscs) {
+            try {
+              osc.stop();
+            } catch {
+              // Ignorar
+            }
+          }
+          this._updateAwgnGain();
+          this._emitChange();
+        }
+      };
+    }
 
     this.activeVoices.set(key, voice);
     this._updateAwgnGain();

@@ -13,10 +13,11 @@ import { drawMasterOscilloscope, drawMasterSpectrum } from './visualizers.js';
 import { NoteWaveCardsManager, mountPianoKeyboard } from './ui-common.js';
 import {
   analyzeAudioBufferToFourier,
-  analyzeLiveFrameToFourier,
+  buildCleanAudioBufferFromChunks,
   computeRms,
   detectFundamentalFreq,
   freqToMidi,
+  normalizeAudioBuffer,
 } from './timbre-cloner.js';
 
 let state = loadState();
@@ -100,9 +101,10 @@ const els = {
   inputImportPreset: document.getElementById('inputImportPreset'),
   btnResetState: document.getElementById('btnResetState'),
 
-  btnMicListen: document.getElementById('btnMicListen'),
-  btnMicCapture: document.getElementById('btnMicCapture'),
+  btnMicRecord: document.getElementById('btnMicRecord'),
   inputCloneAudio: document.getElementById('inputCloneAudio'),
+  selectClonePlayMode: document.getElementById('selectClonePlayMode'),
+  chkSampleLoop: document.getElementById('chkSampleLoop'),
   btnPlayOriginal: document.getElementById('btnPlayOriginal'),
   btnPlayReplica: document.getElementById('btnPlayReplica'),
   micLevelFill: document.getElementById('micLevelFill'),
@@ -112,18 +114,42 @@ const els = {
 
 const noteCards = new NoteWaveCardsManager(els.noteWavesGrid, () => state);
 
-// ---------------- Clonador de timbre por Fourier ----------------
+// ---------------- Grabador de micrófono y clonador de timbre ----------------
+const MAX_RECORD_SECONDS = 5.0;
+let isMicRecording = false;
 let micStream = null;
 let micSource = null;
 let micAnalyser = null;
+let micRecorderNode = null;
+let micSilentGain = null;
 let micTimeBuf = null;
-let lastLiveCapture = null;
+let recordedChunks = [];
+let recordStartedAtMs = 0;
+let recordSampleRate = 44100;
+
 let lastOriginalBuffer = null;
 let lastClonedMidi = 60;
 let lastClonedLabel = '';
 let lastPitchCheckMs = 0;
 
-function stopMicListening() {
+function cleanupMicNodes() {
+  if (micRecorderNode) {
+    micRecorderNode.onaudioprocess = null;
+    try {
+      micRecorderNode.disconnect();
+    } catch {
+      // Ignorar
+    }
+    micRecorderNode = null;
+  }
+  if (micSilentGain) {
+    try {
+      micSilentGain.disconnect();
+    } catch {
+      // Ignorar
+    }
+    micSilentGain = null;
+  }
   if (micSource) {
     try {
       micSource.disconnect();
@@ -138,25 +164,111 @@ function stopMicListening() {
   }
   micAnalyser = null;
   micTimeBuf = null;
+  isMicRecording = false;
   els.micLevelFill.style.width = '0%';
-  els.btnMicListen.textContent = 'Escuchar micrófono';
-  els.btnMicListen.classList.add('btn-primary');
-  els.btnMicListen.classList.remove('btn-danger');
-  els.btnMicCapture.disabled = true;
+  els.btnMicRecord.textContent = 'Grabar micrófono';
+  els.btnMicRecord.classList.add('btn-primary');
+  els.btnMicRecord.classList.remove('btn-danger');
 }
 
-async function toggleMicListening() {
-  if (micStream) {
-    stopMicListening();
-    els.clonerStatus.textContent = 'Micrófono detenido';
+function playCopiedDemoArpeggio() {
+  const base = Math.max(48, Math.min(72, lastClonedMidi || 60));
+  const notes = [base, base + 4, base + 7];
+  const stepMs = 340;
+  notes.forEach((m, idx) => {
+    const id = `clone_demo_${idx}_${Date.now()}`;
+    setTimeout(() => {
+      engine.noteOn(m, 0.86, id);
+      setTimeout(() => engine.noteOff(m, id, false, true), 310);
+    }, idx * stepMs);
+  });
+}
+
+function applyCopiedAudioBuffer(cleanBuffer, labelText, preferredMode = 'sampler') {
+  const result = analyzeAudioBufferToFourier(cleanBuffer);
+
+  lastOriginalBuffer = cleanBuffer;
+  lastClonedMidi = result.midi || 60;
+  lastClonedLabel = labelText;
+
+  engine.setSampleBuffer(cleanBuffer, result.f0, {
+    loop: els.chkSampleLoop.checked,
+    loopStart: result.loopStart,
+    loopEnd: result.loopEnd,
+  });
+
+  state.preset = 'custom';
+  state.harmonics = result.harmonics;
+  if (result.adsr) {
+    state.adsr = { ...state.adsr, ...result.adsr };
+  }
+  state.filter.enabled = true;
+  state.filter.cutoff = 11000;
+  state.filter.q = 0.8;
+
+  saveState(state);
+  engine.state = state;
+  engine.rebuildPeriodicWave();
+  engine.setPlaybackSource(preferredMode);
+  engine.syncMasterParams();
+
+  els.selectClonePlayMode.disabled = false;
+  els.selectClonePlayMode.value = preferredMode;
+  els.btnPlayOriginal.disabled = false;
+  els.btnPlayReplica.disabled = false;
+
+  populateInstrumentSelect();
+  renderPresets();
+  renderHarmonics();
+  syncControlsFromState();
+
+  els.activeInstrumentLabel.textContent = labelText;
+  els.selectInstrument.value = preferredMode === 'sampler' ? 'mic_sample' : 'custom';
+  els.clonerDetectedNote.textContent = result.pitchDetected
+    ? `${result.noteName} · ${result.f0.toFixed(1)} Hz`
+    : `Base ${result.noteName}`;
+  els.clonerStatus.textContent =
+    preferredMode === 'sampler'
+      ? `Listo en el teclado — ${cleanBuffer.duration.toFixed(2)} s copiados, toca cualquier tecla`
+      : `Replicado por Fourier con 16 armónicos desde ${result.noteName}`;
+
+  playCopiedDemoArpeggio();
+}
+
+function finishMicRecording() {
+  if (!isMicRecording) return;
+  const ctx = engine.ensureContext();
+  const chunks = recordedChunks;
+  const sr = recordSampleRate || ctx.sampleRate;
+  recordedChunks = [];
+  cleanupMicNodes();
+
+  try {
+    const cleanBuffer = buildCleanAudioBufferFromChunks(ctx, chunks, sr);
+    if (!cleanBuffer) {
+      els.clonerStatus.textContent = 'No se captó suficiente volumen — habla o toca más cerca del micrófono';
+      return;
+    }
+    applyCopiedAudioBuffer(cleanBuffer, 'Voz / instrumento grabado', 'sampler');
+  } catch (err) {
+    els.clonerStatus.textContent = `No se pudo copiar la grabación: ${err.message}`;
+  }
+}
+
+async function toggleMicRecording() {
+  if (isMicRecording) {
+    finishMicRecording();
     return;
   }
+
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    els.clonerStatus.textContent = 'Tu navegador no permite acceso al micrófono en este contexto';
+    els.clonerStatus.textContent = 'Tu navegador bloquea el micrófono fuera de localhost o HTTPS';
     return;
   }
+
   try {
     const ctx = engine.ensureContext();
+    engine.stopAll();
     micStream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
@@ -164,89 +276,65 @@ async function toggleMicListening() {
         autoGainControl: false,
       },
     });
+
     micSource = ctx.createMediaStreamSource(micStream);
     micAnalyser = ctx.createAnalyser();
-    micAnalyser.fftSize = 8192;
-    micSource.connect(micAnalyser);
+    micAnalyser.fftSize = 4096;
     micTimeBuf = new Float32Array(micAnalyser.fftSize);
-    lastLiveCapture = null;
 
-    els.btnMicListen.textContent = 'Detener micrófono';
-    els.btnMicListen.classList.remove('btn-primary');
-    els.btnMicListen.classList.add('btn-danger');
-    els.btnMicCapture.disabled = false;
-    els.clonerStatus.textContent = 'Escuchando — toca una nota sostenida y pulsa Capturar y replicar';
+    // Captura directa de PCM sin compresión ni dependencia de códecs
+    micRecorderNode = ctx.createScriptProcessor(2048, 1, 1);
+    micSilentGain = ctx.createGain();
+    micSilentGain.gain.value = 0;
+
+    recordedChunks = [];
+    recordSampleRate = ctx.sampleRate;
+    recordStartedAtMs = performance.now();
+    isMicRecording = true;
+
+    micRecorderNode.onaudioprocess = (ev) => {
+      if (!isMicRecording) return;
+      const input = ev.inputBuffer.getChannelData(0);
+      recordedChunks.push(new Float32Array(input));
+    };
+
+    micSource.connect(micAnalyser);
+    micSource.connect(micRecorderNode);
+    micRecorderNode.connect(micSilentGain);
+    micSilentGain.connect(ctx.destination);
+
+    els.btnMicRecord.textContent = 'Detener y copiar';
+    els.btnMicRecord.classList.remove('btn-primary');
+    els.btnMicRecord.classList.add('btn-danger');
+    els.clonerStatus.textContent = 'Grabando... habla, canta o toca un instrumento y pulsa Detener y copiar';
   } catch (err) {
-    stopMicListening();
+    cleanupMicNodes();
     els.clonerStatus.textContent = `No se pudo abrir el micrófono: ${err.message}`;
   }
 }
 
-function applyClonedTimbre(result, labelText) {
-  state.preset = 'custom';
-  state.harmonics = result.harmonics;
-  if (result.adsr) {
-    state.adsr = { ...state.adsr, ...result.adsr };
-  }
-  state.filter.enabled = true;
-  state.filter.cutoff = 9000;
-  state.filter.q = 1.0;
+function pollMicLive(now) {
+  if (!isMicRecording || !micAnalyser || !micTimeBuf) return;
 
-  lastClonedMidi = result.midi || 60;
-  lastClonedLabel = labelText;
-
-  saveState(state);
-  engine.state = state;
-  engine.rebuildPeriodicWave();
-  engine.syncMasterParams();
-  renderPresets();
-  renderHarmonics();
-  syncControlsFromState();
-
-  els.activeInstrumentLabel.textContent = labelText;
-  els.clonerDetectedNote.textContent = `${result.noteName} · ${result.f0.toFixed(1)} Hz`;
-  els.clonerStatus.textContent = `Replicado con 16 armónicos de Fourier desde ${result.noteName}`;
-  els.btnPlayReplica.disabled = false;
-
-  // Reproducir brevemente la nota replicada para escuchar el resultado inmediato
-  const previewId = `clone_preview_${Date.now()}`;
-  engine.noteOn(lastClonedMidi, 0.85, previewId);
-  setTimeout(() => engine.noteOff(lastClonedMidi, previewId, false, true), 950);
-}
-
-function captureFromLiveMic() {
-  if (!micAnalyser || !micTimeBuf) return;
-  const ctx = engine.ensureContext();
-  micAnalyser.getFloatTimeDomainData(micTimeBuf);
-
-  let result = analyzeLiveFrameToFourier(micTimeBuf, ctx.sampleRate);
-  if (!result && lastLiveCapture) {
-    result = lastLiveCapture;
-  }
-  if (!result) {
-    els.clonerStatus.textContent = 'No se detectó una nota clara todavía — toca más cerca del micrófono';
+  const elapsedSec = (now - recordStartedAtMs) / 1000;
+  if (elapsedSec >= MAX_RECORD_SECONDS) {
+    finishMicRecording();
     return;
   }
-  applyClonedTimbre(result, `Clonado por micrófono · ${result.noteName}`);
-}
 
-function pollMicLive(now) {
-  if (!micAnalyser || !micTimeBuf) return;
   micAnalyser.getFloatTimeDomainData(micTimeBuf);
   const rms = computeRms(micTimeBuf);
   const pct = Math.min(100, Math.round(rms * 420));
   els.micLevelFill.style.width = `${pct}%`;
 
-  if (now - lastPitchCheckMs > 120 && rms > 0.012) {
+  els.clonerStatus.textContent = `Grabando ${elapsedSec.toFixed(1)} s / ${MAX_RECORD_SECONDS.toFixed(0)} s — pulsa Detener y copiar al terminar`;
+
+  if (now - lastPitchCheckMs > 140 && rms > 0.012) {
     lastPitchCheckMs = now;
-    const fs = engine.getSampleRate();
-    const f0 = detectFundamentalFreq(micTimeBuf, fs);
+    const f0 = detectFundamentalFreq(micTimeBuf, recordSampleRate);
     if (f0) {
       const midi = freqToMidi(f0);
-      const name = midiToName(midi);
-      els.clonerDetectedNote.textContent = `${name} · ${f0.toFixed(1)} Hz`;
-      const liveRes = analyzeLiveFrameToFourier(micTimeBuf, fs);
-      if (liveRes) lastLiveCapture = liveRes;
+      els.clonerDetectedNote.textContent = `${midiToName(midi)} · ${f0.toFixed(1)} Hz`;
     }
   }
 }
@@ -375,6 +463,15 @@ function handleKeyUp(baseMidi) {
 // ---------------- Renderizado de selector, categorías e instrumentos ----------------
 function populateInstrumentSelect() {
   els.selectInstrument.innerHTML = '';
+  if (lastOriginalBuffer) {
+    const recGroup = document.createElement('optgroup');
+    recGroup.label = 'Grabación propia';
+    const recOpt = document.createElement('option');
+    recOpt.value = 'mic_sample';
+    recOpt.textContent = lastClonedLabel || 'Voz / instrumento grabado';
+    recGroup.appendChild(recOpt);
+    els.selectInstrument.appendChild(recGroup);
+  }
   for (const cat of INSTRUMENT_CATEGORIES) {
     const group = document.createElement('optgroup');
     group.label = cat.label;
@@ -398,6 +495,10 @@ function selectInstrumentByKey(key) {
   state = applyPreset(state, key);
   activeCategory = FOURIER_PRESETS[key].category;
   engine.state = state;
+  engine.setPlaybackSource('fourier');
+  if (!els.selectClonePlayMode.disabled) {
+    els.selectClonePlayMode.value = 'fourier';
+  }
   engine.rebuildPeriodicWave();
   engine.syncMasterParams();
   renderCategories();
@@ -493,6 +594,11 @@ function renderHarmonics() {
 function updateHeaderReadout() {
   const ent = computeSpectralEntropy(state.harmonics);
   els.metricEntropy.textContent = `${ent.bits.toFixed(2)} bits`;
+  if (engine.playbackSource === 'sampler' && lastOriginalBuffer) {
+    els.activeInstrumentLabel.textContent = lastClonedLabel || 'Voz / instrumento grabado';
+    els.selectInstrument.value = 'mic_sample';
+    return;
+  }
   const preset = FOURIER_PRESETS[state.preset];
   els.activeInstrumentLabel.textContent = preset ? preset.label : 'Timbre personalizado';
   els.selectInstrument.value = preset ? state.preset : 'custom';
@@ -560,7 +666,11 @@ function applyHarmonicTransform(transformFn) {
 function bindControls() {
   els.selectInstrument.addEventListener('change', () => {
     const val = els.selectInstrument.value;
-    if (FOURIER_PRESETS[val]) {
+    if (val === 'mic_sample' && lastOriginalBuffer) {
+      engine.setPlaybackSource('sampler');
+      els.selectClonePlayMode.value = 'sampler';
+      updateHeaderReadout();
+    } else if (FOURIER_PRESETS[val]) {
       selectInstrumentByKey(val);
     }
     els.selectInstrument.blur();
@@ -789,11 +899,16 @@ let sustainLatched = false;
   });
 
   els.btnResetState.addEventListener('click', () => {
+    cleanupMicNodes();
     stopArpLoop();
     heldBaseNotes.clear();
     state = resetState();
     activeCategory = FOURIER_PRESETS[state.preset]?.category || 'teclas';
     engine.state = state;
+    engine.setPlaybackSource('fourier');
+    if (!els.selectClonePlayMode.disabled) {
+      els.selectClonePlayMode.value = 'fourier';
+    }
     engine.rebuildPeriodicWave();
     engine.syncMasterParams();
     renderCategories();
@@ -802,9 +917,23 @@ let sustainLatched = false;
     syncControlsFromState();
   });
 
-  // Clonador de timbre por Fourier
-  els.btnMicListen.addEventListener('click', toggleMicListening);
-  els.btnMicCapture.addEventListener('click', captureFromLiveMic);
+  // Grabador de micrófono y clonador de timbre
+  els.btnMicRecord.addEventListener('click', toggleMicRecording);
+
+  els.selectClonePlayMode.addEventListener('change', () => {
+    const mode = els.selectClonePlayMode.value;
+    engine.setPlaybackSource(mode);
+    updateHeaderReadout();
+    els.clonerStatus.textContent =
+      mode === 'sampler'
+        ? 'Modo activo: tu grabación se repite afinada en todo el teclado'
+        : 'Modo activo: síntesis pura con los 16 armónicos de Fourier extraídos';
+    els.selectClonePlayMode.blur();
+  });
+
+  els.chkSampleLoop.addEventListener('change', () => {
+    engine.setSampleLoop(els.chkSampleLoop.checked);
+  });
 
   els.inputCloneAudio.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
@@ -814,14 +943,11 @@ let sustainLatched = false;
       const ctx = engine.ensureContext();
       const arrayBuf = await file.arrayBuffer();
       const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
-      lastOriginalBuffer = decoded;
-      els.btnPlayOriginal.disabled = false;
-
-      const result = analyzeAudioBufferToFourier(decoded);
+      const cleanBuffer = normalizeAudioBuffer(ctx, decoded);
       const cleanName = file.name.replace(/\.[^/.]+$/, '');
-      applyClonedTimbre(result, `Clonado · ${cleanName}`);
+      applyCopiedAudioBuffer(cleanBuffer, `Audio · ${cleanName}`, 'sampler');
     } catch (err) {
-      els.clonerStatus.textContent = `No se pudo replicar el audio: ${err.message}`;
+      els.clonerStatus.textContent = `No se pudo copiar el audio: ${err.message}`;
     } finally {
       e.target.value = '';
     }
@@ -833,16 +959,14 @@ let sustainLatched = false;
     const src = ctx.createBufferSource();
     src.buffer = lastOriginalBuffer;
     const gain = ctx.createGain();
-    gain.gain.value = Math.min(0.85, Math.max(0.25, state.masterGain * 1.4));
+    gain.gain.value = Math.min(0.9, Math.max(0.3, state.masterGain * 1.4));
     src.connect(gain);
     gain.connect(ctx.destination);
     src.start();
   });
 
   els.btnPlayReplica.addEventListener('click', () => {
-    const id = `replica_demo_${Date.now()}`;
-    engine.noteOn(lastClonedMidi, 0.85, id);
-    setTimeout(() => engine.noteOff(lastClonedMidi, id, false, true), 1100);
+    playCopiedDemoArpeggio();
   });
 
   // Atajos de teclado: Barra espaciadora para Sustain, [ y ] para octava

@@ -59,26 +59,33 @@
       <div class="instrument-grid" id="presetButtons"></div>
     </section>
 
-    <!-- Escuchar y replicar un instrumento real -->
+    <!-- Copiar voz o instrumento con el micrófono y tocarlo en el teclado -->
     <section class="panel synth-panel-compact">
       <div class="cloner-bar">
         <div class="cloner-actions">
-          <span class="toolbar-label" style="font-weight:600;color:var(--text-primary);">Clonar sonido</span>
-          <button id="btnMicListen" type="button" class="btn btn-primary btn-sm">Escuchar micrófono</button>
-          <button id="btnMicCapture" type="button" class="btn btn-emerald btn-sm" disabled>Capturar y replicar</button>
+          <span class="toolbar-label" style="font-weight:600;color:var(--text-primary);">Copiar voz o instrumento</span>
+          <button id="btnMicRecord" type="button" class="btn btn-primary btn-sm">Grabar micrófono</button>
           <label class="btn btn-sm" style="cursor:pointer;">
             Cargar audio
             <input id="inputCloneAudio" type="file" accept="audio/*" hidden />
           </label>
+          <select id="selectClonePlayMode" class="select-sm" disabled aria-label="Modo de reproducción del sonido copiado">
+            <option value="sampler">Repetir grabación en teclado</option>
+            <option value="fourier">Síntesis de Fourier</option>
+          </select>
+          <label class="toggle-label" style="font-size:0.78rem;">
+            <input id="chkSampleLoop" type="checkbox" />
+            Sostener en bucle
+          </label>
           <button id="btnPlayOriginal" type="button" class="btn btn-sm" disabled>Escuchar original</button>
-          <button id="btnPlayReplica" type="button" class="btn btn-sm" disabled>Escuchar réplica</button>
+          <button id="btnPlayReplica" type="button" class="btn btn-emerald btn-sm" disabled>Probar en teclado</button>
         </div>
         <div class="cloner-status-wrap">
           <div class="level-meter" title="Nivel de entrada">
             <div id="micLevelFill" class="level-meter-fill"></div>
           </div>
           <span id="clonerDetectedNote" class="mono-pill">—</span>
-          <span id="clonerStatus" class="mono-stat">Toca una nota o carga un audio para replicar su timbre</span>
+          <span id="clonerStatus" class="mono-stat">Graba tu voz o un instrumento y tócalo en cualquier tecla</span>
         </div>
       </div>
     </section>
@@ -309,12 +316,13 @@
         </div>
 
         <div class="guide-card">
-          <h3>Clonar sonido de un instrumento real</h3>
+          <h3>Copiar voz o instrumento con el micrófono</h3>
           <ul class="guide-list">
-            <li><strong>Escuchar micrófono:</strong> activa el micrófono para detectar en tiempo real la nota fundamental que toques o cantes.</li>
-            <li><strong>Capturar y replicar:</strong> analiza la señal con Series de Fourier, extrae sus 16 armónicos con amplitud y fase y los carga directo en el teclado sintetizador.</li>
-            <li><strong>Cargar audio:</strong> acepta archivos de audio WAV, MP3, OGG o M4A, detecta la nota, extrae los armónicos y estima la envolvente ADSR del instrumento grabado.</li>
-            <li><strong>Escuchar original y Escuchar réplica:</strong> permiten comparar el audio grabado frente a la réplica sintetizada por Fourier en la misma nota.</li>
+            <li><strong>Grabar micrófono:</strong> graba hasta 5 segundos de tu voz o de cualquier instrumento real; al pulsar Detener y copiar recorta silencios, detecta la nota base y la asigna a todo el teclado.</li>
+            <li><strong>Repetir grabación en teclado:</strong> reproduce tu voz o instrumento grabado cambiando la altura musical según la tecla que pulses, permitiendo acordes, arpegiador, filtro y efectos.</li>
+            <li><strong>Síntesis de Fourier:</strong> cambia el teclado a la réplica reconstruida únicamente con los 16 armónicos de Fourier extraídos de tu grabación.</li>
+            <li><strong>Sostener en bucle:</strong> mantiene repitiendo suavemente la zona estable de tu grabación mientras dejas presionada una tecla.</li>
+            <li><strong>Cargar audio, Escuchar original y Probar en teclado:</strong> permiten importar archivos de audio, oír la toma original y escuchar un arpegio de prueba con el sonido copiado.</li>
           </ul>
         </div>
 
