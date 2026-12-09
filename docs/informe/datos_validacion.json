@@ -1,0 +1,526 @@
+{
+ "instrumentos": 47,
+ "familias": [
+  {
+   "id": "cuerdas",
+   "nombre": "Cuerdas y guitarras",
+   "cantidad": 12
+  },
+  {
+   "id": "teclas",
+   "nombre": "Teclas",
+   "cantidad": 7
+  },
+  {
+   "id": "maderas",
+   "nombre": "Vientos madera",
+   "cantidad": 7
+  },
+  {
+   "id": "metales",
+   "nombre": "Metales",
+   "cantidad": 4
+  },
+  {
+   "id": "voces",
+   "nombre": "Voces y coros",
+   "cantidad": 6
+  },
+  {
+   "id": "percusion",
+   "nombre": "Percusión melódica",
+   "cantidad": 5
+  },
+  {
+   "id": "ondas",
+   "nombre": "Sintetizador y ondas",
+   "cantidad": 6
+  }
+ ],
+ "entropia": [
+  {
+   "key": "sine",
+   "nombre": "Senoidal",
+   "familia": "ondas",
+   "bits": 0,
+   "armonicosActivos": 1
+  },
+  {
+   "key": "triangle",
+   "nombre": "Triangular",
+   "familia": "ondas",
+   "bits": 0.12,
+   "armonicosActivos": 8
+  },
+  {
+   "key": "vibraphone",
+   "nombre": "Vibráfono",
+   "familia": "percusion",
+   "bits": 0.573,
+   "armonicosActivos": 3
+  },
+  {
+   "key": "pan_flute",
+   "nombre": "Flauta de pan",
+   "familia": "maderas",
+   "bits": 0.599,
+   "armonicosActivos": 5
+  },
+  {
+   "key": "flute",
+   "nombre": "Flauta traversa",
+   "familia": "maderas",
+   "bits": 0.603,
+   "armonicosActivos": 5
+  },
+  {
+   "key": "celesta",
+   "nombre": "Celesta",
+   "familia": "teclas",
+   "bits": 0.631,
+   "armonicosActivos": 5
+  },
+  {
+   "key": "marimba",
+   "nombre": "Marimba",
+   "familia": "percusion",
+   "bits": 0.796,
+   "armonicosActivos": 4
+  },
+  {
+   "key": "kalimba",
+   "nombre": "Kalimba",
+   "familia": "percusion",
+   "bits": 0.919,
+   "armonicosActivos": 5
+  },
+  {
+   "key": "square",
+   "nombre": "Cuadrada",
+   "familia": "ondas",
+   "bits": 0.987,
+   "armonicosActivos": 8
+  },
+  {
+   "key": "harp",
+   "nombre": "Arpa",
+   "familia": "cuerdas",
+   "bits": 1.049,
+   "armonicosActivos": 6
+  },
+  {
+   "key": "electric_piano",
+   "nombre": "Piano eléctrico",
+   "familia": "teclas",
+   "bits": 1.071,
+   "armonicosActivos": 6
+  },
+  {
+   "key": "acoustic_bass",
+   "nombre": "Bajo acústico",
+   "familia": "cuerdas",
+   "bits": 1.077,
+   "armonicosActivos": 5
+  },
+  {
+   "key": "xylophone",
+   "nombre": "Xilófono",
+   "familia": "percusion",
+   "bits": 1.195,
+   "armonicosActivos": 4
+  },
+  {
+   "key": "voice_u",
+   "nombre": "Voz U",
+   "familia": "voces",
+   "bits": 1.338,
+   "armonicosActivos": 6
+  },
+  {
+   "key": "synth_pad",
+   "nombre": "Pad atmosférico",
+   "familia": "ondas",
+   "bits": 1.368,
+   "armonicosActivos": 16
+  },
+  {
+   "key": "bass_guitar",
+   "nombre": "Bajo eléctrico",
+   "familia": "cuerdas",
+   "bits": 1.589,
+   "armonicosActivos": 7
+  },
+  {
+   "key": "ukulele",
+   "nombre": "Ukelele",
+   "familia": "cuerdas",
+   "bits": 1.596,
+   "armonicosActivos": 6
+  },
+  {
+   "key": "classical_guitar",
+   "nombre": "Guitarra clásica",
+   "familia": "cuerdas",
+   "bits": 1.692,
+   "armonicosActivos": 7
+  },
+  {
+   "key": "tuba",
+   "nombre": "Tuba",
+   "familia": "metales",
+   "bits": 1.729,
+   "armonicosActivos": 6
+  },
+  {
+   "key": "acoustic_guitar",
+   "nombre": "Guitarra acústica",
+   "familia": "cuerdas",
+   "bits": 1.831,
+   "armonicosActivos": 16
+  },
+  {
+   "key": "piano",
+   "nombre": "Piano de cola",
+   "familia": "teclas",
+   "bits": 1.86,
+   "armonicosActivos": 11
+  },
+  {
+   "key": "clarinet",
+   "nombre": "Clarinete",
+   "familia": "maderas",
+   "bits": 1.86,
+   "armonicosActivos": 7
+  },
+  {
+   "key": "sawtooth",
+   "nombre": "Diente de sierra",
+   "familia": "ondas",
+   "bits": 1.952,
+   "armonicosActivos": 16
+  },
+  {
+   "key": "french_horn",
+   "nombre": "Corno francés",
+   "familia": "metales",
+   "bits": 2.063,
+   "armonicosActivos": 7
+  },
+  {
+   "key": "voice_o",
+   "nombre": "Voz O",
+   "familia": "voces",
+   "bits": 2.175,
+   "armonicosActivos": 9
+  },
+  {
+   "key": "electric_guitar_clean",
+   "nombre": "Guitarra eléctrica limpia",
+   "familia": "cuerdas",
+   "bits": 2.231,
+   "armonicosActivos": 9
+  },
+  {
+   "key": "bassoon",
+   "nombre": "Fagot",
+   "familia": "maderas",
+   "bits": 2.294,
+   "armonicosActivos": 8
+  },
+  {
+   "key": "cello",
+   "nombre": "Violonchelo",
+   "familia": "cuerdas",
+   "bits": 2.341,
+   "armonicosActivos": 10
+  },
+  {
+   "key": "organ",
+   "nombre": "Órgano Hammond",
+   "familia": "teclas",
+   "bits": 2.377,
+   "armonicosActivos": 7
+  },
+  {
+   "key": "synth_bass",
+   "nombre": "Bajo sintetizado",
+   "familia": "ondas",
+   "bits": 2.379,
+   "armonicosActivos": 16
+  },
+  {
+   "key": "voice_i",
+   "nombre": "Voz I",
+   "familia": "voces",
+   "bits": 2.491,
+   "armonicosActivos": 10
+  },
+  {
+   "key": "saxophone",
+   "nombre": "Saxofón alto",
+   "familia": "maderas",
+   "bits": 2.559,
+   "armonicosActivos": 10
+  },
+  {
+   "key": "trombone",
+   "nombre": "Trombón",
+   "familia": "metales",
+   "bits": 2.577,
+   "armonicosActivos": 9
+  },
+  {
+   "key": "bell",
+   "nombre": "Campana tubular",
+   "familia": "percusion",
+   "bits": 2.596,
+   "armonicosActivos": 8
+  },
+  {
+   "key": "oboe",
+   "nombre": "Oboe",
+   "familia": "maderas",
+   "bits": 2.616,
+   "armonicosActivos": 9
+  },
+  {
+   "key": "harmonica",
+   "nombre": "Armónica",
+   "familia": "maderas",
+   "bits": 2.724,
+   "armonicosActivos": 9
+  },
+  {
+   "key": "accordion",
+   "nombre": "Acordeón",
+   "familia": "teclas",
+   "bits": 2.74,
+   "armonicosActivos": 10
+  },
+  {
+   "key": "pipe_organ",
+   "nombre": "Órgano de tubos",
+   "familia": "teclas",
+   "bits": 2.764,
+   "armonicosActivos": 10
+  },
+  {
+   "key": "banjo",
+   "nombre": "Banjo",
+   "familia": "cuerdas",
+   "bits": 2.801,
+   "armonicosActivos": 10
+  },
+  {
+   "key": "voice_e",
+   "nombre": "Voz E",
+   "familia": "voces",
+   "bits": 2.823,
+   "armonicosActivos": 11
+  },
+  {
+   "key": "choir",
+   "nombre": "Coro mixto",
+   "familia": "voces",
+   "bits": 2.895,
+   "armonicosActivos": 11
+  },
+  {
+   "key": "violin",
+   "nombre": "Violín",
+   "familia": "cuerdas",
+   "bits": 2.949,
+   "armonicosActivos": 14
+  },
+  {
+   "key": "trumpet",
+   "nombre": "Trompeta",
+   "familia": "metales",
+   "bits": 2.962,
+   "armonicosActivos": 12
+  },
+  {
+   "key": "voice_a",
+   "nombre": "Voz A",
+   "familia": "voces",
+   "bits": 2.998,
+   "armonicosActivos": 12
+  },
+  {
+   "key": "electric_guitar_bright",
+   "nombre": "Guitarra eléctrica brillante",
+   "familia": "cuerdas",
+   "bits": 3.067,
+   "armonicosActivos": 13
+  },
+  {
+   "key": "harpsichord",
+   "nombre": "Clavicémbalo",
+   "familia": "teclas",
+   "bits": 3.094,
+   "armonicosActivos": 12
+  },
+  {
+   "key": "sitar",
+   "nombre": "Sitar",
+   "familia": "cuerdas",
+   "bits": 3.534,
+   "armonicosActivos": 14
+  }
+ ],
+ "capacidad": {
+  "B8500_SNR22_kbps": 62.2,
+  "B8500_SNR60_kbps": 169.42
+ },
+ "carsonHz": 4928,
+ "sqnr": [
+  {
+   "bits": 1,
+   "teoria": 7.78,
+   "simulado": 8.92
+  },
+  {
+   "bits": 2,
+   "teoria": 13.8,
+   "simulado": 14.58
+  },
+  {
+   "bits": 3,
+   "teoria": 19.82,
+   "simulado": 20.36
+  },
+  {
+   "bits": 4,
+   "teoria": 25.84,
+   "simulado": 26.22
+  },
+  {
+   "bits": 5,
+   "teoria": 31.86,
+   "simulado": 32.13
+  },
+  {
+   "bits": 6,
+   "teoria": 37.88,
+   "simulado": 38.3
+  },
+  {
+   "bits": 7,
+   "teoria": 43.9,
+   "simulado": 44.38
+  },
+  {
+   "bits": 8,
+   "teoria": 49.92,
+   "simulado": 50.41
+  },
+  {
+   "bits": 9,
+   "teoria": 55.94,
+   "simulado": 56.96
+  },
+  {
+   "bits": 10,
+   "teoria": 61.96,
+   "simulado": 63.68
+  },
+  {
+   "bits": 11,
+   "teoria": 67.98,
+   "simulado": 70.09
+  },
+  {
+   "bits": 12,
+   "teoria": 74,
+   "simulado": 75.67
+  },
+  {
+   "bits": 13,
+   "teoria": 80.02,
+   "simulado": 81.16
+  },
+  {
+   "bits": 14,
+   "teoria": 86.04,
+   "simulado": 86.83
+  },
+  {
+   "bits": 15,
+   "teoria": 92.06,
+   "simulado": 92.61
+  },
+  {
+   "bits": 16,
+   "teoria": 98.08,
+   "simulado": 98.46
+  }
+ ],
+ "clonador": [
+  {
+   "snrDb": 40,
+   "aciertosPct": 100,
+   "errorMedioHz": 0.002
+  },
+  {
+   "snrDb": 30,
+   "aciertosPct": 100,
+   "errorMedioHz": 0.01
+  },
+  {
+   "snrDb": 25,
+   "aciertosPct": 100,
+   "errorMedioHz": 0.024
+  },
+  {
+   "snrDb": 20,
+   "aciertosPct": 100,
+   "errorMedioHz": 0.07
+  },
+  {
+   "snrDb": 15,
+   "aciertosPct": 100,
+   "errorMedioHz": 0.188
+  },
+  {
+   "snrDb": 12,
+   "aciertosPct": 100,
+   "errorMedioHz": 0.39
+  },
+  {
+   "snrDb": 10,
+   "aciertosPct": 95,
+   "errorMedioHz": 0.678
+  },
+  {
+   "snrDb": 8,
+   "aciertosPct": 75,
+   "errorMedioHz": 1.177
+  },
+  {
+   "snrDb": 7,
+   "aciertosPct": 65,
+   "errorMedioHz": 1.819
+  },
+  {
+   "snrDb": 6,
+   "aciertosPct": 65,
+   "errorMedioHz": 1.667
+  },
+  {
+   "snrDb": 5,
+   "aciertosPct": 35,
+   "errorMedioHz": 77.166
+  },
+  {
+   "snrDb": 3,
+   "aciertosPct": 40,
+   "errorMedioHz": 71.87
+  },
+  {
+   "snrDb": 0,
+   "aciertosPct": 15,
+   "errorMedioHz": 99.149
+  }
+ ],
+ "do4Hz": 261.63
+}

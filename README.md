@@ -30,7 +30,26 @@ Al usar módulos ES (`type="module"`), abre el proyecto con un servidor HTTP est
 
 ```bash
 cd SintetizadorFourier
-python3 -m http.server 8000
+py -m http.server 8000          # Windows
+python3 -m http.server 8000     # macOS o Linux
 ```
 
 Luego abre en tu navegador: `http://localhost:8000/sintetizador.html`
+
+## Validación numérica
+
+Las cifras del informe final se reproducen con los mismos módulos de la aplicación (requiere Node.js 18 o superior):
+
+```bash
+node scripts/validacion.mjs
+```
+
+El resultado se guarda en `docs/informe/datos_validacion.json`.
+
+## Documentación
+
+- [`docs/informe_final.md`](docs/informe_final.md) y [`docs/informe_final.pdf`](docs/informe_final.pdf): informe final del proyecto.
+- [`docs/presentacion/`](docs/presentacion/): diapositivas de la sustentación y notas para exponer.
+- [`docs/poster_tisc_a1.pdf`](docs/poster_tisc_a1.pdf): póster académico A1.
+- [`docs/informe_avance_proyecto.md`](docs/informe_avance_proyecto.md): preinforme de avance.
+- [`docs/estructura_presentacion_proyecto.md`](docs/estructura_presentacion_proyecto.md) y [`docs/taller_tisc_resuelto.md`](docs/taller_tisc_resuelto.md): material de apoyo.
