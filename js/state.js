@@ -220,18 +220,27 @@ export const FOURIER_PRESETS = {
   piano: {
     label: 'Piano de cola',
     category: 'teclas',
-    formula: 'Cuerda percutida con caída gradual de armónicos superiores',
+    formula: 'Cuerda percutida con caída rápida de armónicos agudos y cuerpo cálido',
     harmonics: () => {
       const map = {
-        1: 1.0, 2: 0.64, 3: 0.44, 4: 0.31, 5: 0.22, 6: 0.16,
-        7: 0.11, 8: 0.08, 9: 0.05, 10: 0.04, 11: 0.02,
+        1: 1.0, 2: 0.72, 3: 0.48, 4: 0.34, 5: 0.25, 6: 0.18,
+        7: 0.13, 8: 0.09, 9: 0.06, 10: 0.045, 11: 0.03, 12: 0.02,
       };
-      return createHarmonicsArray((k) => ({ amp: map[k] || 0, phase: 0 }));
+      return createHarmonicsArray((k) => ({ amp: map[k] || 0, phase: k % 2 === 0 ? 15 : 0 }));
     },
-    adsr: { attack: 0.005, decay: 0.55, sustain: 0.22, release: 0.48 },
-    filter: { enabled: true, type: 'lowpass', cutoff: 6800, q: 0.8 },
-    synth: { unison: 0.1, glide: 0 },
+    adsr: { attack: 0.004, decay: 1.15, sustain: 0.06, release: 0.65 },
+    filter: { enabled: true, type: 'lowpass', cutoff: 7800, q: 0.7 },
+    synth: { unison: 0.24, glide: 0 },
     lfo: { enabled: false, rate: 4, depth: 0, target: 'pitch' },
+    acoustic: {
+      family: 'piano',
+      envCutoffPeak: 6800,
+      envCutoffBase: 850,
+      envDecay: 0.62,
+      transient: 'hammer',
+      transientGain: 0.24,
+      subWarmth: 0.12,
+    },
   },
 
   electric_piano: {
@@ -239,13 +248,21 @@ export const FOURIER_PRESETS = {
     category: 'teclas',
     formula: 'Fundamental cálida con armónicos acampanados en k = 2, 3 y 7',
     harmonics: () => {
-      const map = { 1: 1.0, 2: 0.38, 3: 0.26, 4: 0.1, 7: 0.18, 9: 0.07 };
+      const map = { 1: 1.0, 2: 0.42, 3: 0.28, 4: 0.12, 7: 0.22, 9: 0.09 };
       return createHarmonicsArray((k) => ({ amp: map[k] || 0, phase: k === 7 ? 90 : 0 }));
     },
-    adsr: { attack: 0.006, decay: 0.48, sustain: 0.26, release: 0.55 },
-    filter: { enabled: true, type: 'lowpass', cutoff: 4800, q: 0.9 },
-    synth: { unison: 0.16, glide: 0 },
-    lfo: { enabled: true, rate: 4.2, depth: 16, target: 'amp' },
+    adsr: { attack: 0.005, decay: 0.92, sustain: 0.14, release: 0.62 },
+    filter: { enabled: true, type: 'lowpass', cutoff: 5200, q: 0.8 },
+    synth: { unison: 0.18, glide: 0 },
+    lfo: { enabled: true, rate: 4.2, depth: 14, target: 'amp' },
+    acoustic: {
+      family: 'piano',
+      envCutoffPeak: 5400,
+      envCutoffBase: 720,
+      envDecay: 0.48,
+      transient: 'tine',
+      transientGain: 0.18,
+    },
   },
 
   harpsichord: {
@@ -762,6 +779,7 @@ export function createDefaultState() {
     },
 
     adsr: { ...initial.adsr },
+    acoustic: initial.acoustic ? { ...initial.acoustic } : null,
 
     am: {
       enabled: false,
@@ -878,8 +896,110 @@ export function applyPreset(state, presetKey) {
   if (preset.lfo) {
     state.lfo = { ...state.lfo, ...preset.lfo };
   }
+  state.acoustic = preset.acoustic ? { ...preset.acoustic } : getDefaultAcousticProfile(presetKey, preset.category);
   saveState(state);
   return state;
+}
+
+/**
+ * Devuelve un perfil acústico realista según el instrumento y su familia
+ * (dinámica de filtro por voz, transitorio de ataque, formantes vocales o soplo de viento),
+ * manteniendo las ondas base 100% puras sin coloreo adicional.
+ */
+export function getDefaultAcousticProfile(presetKey, category) {
+  if (category === 'ondas') return null;
+
+  // Voces humanas: formantes reales del tracto vocal (F1, F2 en Hz)
+  const vowelFormants = {
+    voice_a: [730, 1090],
+    voice_e: [530, 1840],
+    voice_i: [270, 2290],
+    voice_o: [570, 840],
+    voice_u: [300, 870],
+    choir: [620, 1180],
+  };
+  if (vowelFormants[presetKey]) {
+    return {
+      family: 'voice',
+      formants: vowelFormants[presetKey],
+      formantQ: presetKey === 'choir' ? 4.2 : 6.0,
+      breathGain: 0.035,
+    };
+  }
+
+  // Cuerdas frotadas (violín, violonchelo)
+  if (presetKey === 'violin' || presetKey === 'cello') {
+    return {
+      family: 'bowed',
+      envCutoffStart: presetKey === 'cello' ? 900 : 1400,
+      envCutoffPeak: presetKey === 'cello' ? 3200 : 5800,
+      envAttack: 0.14,
+      breathGain: 0.025,
+    };
+  }
+
+  // Cuerdas pulsadas (guitarras, bajo, ukelele, banjo, arpa, sitar)
+  if (category === 'cuerdas') {
+    const isBass = presetKey.includes('bass');
+    return {
+      family: 'plucked',
+      envCutoffPeak: isBass ? 2400 : 6200,
+      envCutoffBase: isBass ? 340 : 760,
+      envDecay: isBass ? 0.34 : 0.48,
+      transient: 'pluck',
+      transientGain: isBass ? 0.16 : 0.2,
+    };
+  }
+
+  // Metales (trompeta, trombón, corno, tuba): apertura brillante del labio en el ataque
+  if (category === 'metales') {
+    const isLow = presetKey === 'tuba' || presetKey === 'trombone';
+    return {
+      family: 'brass',
+      envCutoffStart: isLow ? 420 : 680,
+      envCutoffPeak: isLow ? 2600 : 5400,
+      envAttack: isLow ? 0.08 : 0.055,
+    };
+  }
+
+  // Vientos madera (flautas con soplo suave, lengüetas cálidas)
+  if (category === 'maderas') {
+    const isFlute = presetKey === 'flute' || presetKey === 'pan_flute';
+    return {
+      family: 'woodwind',
+      envCutoffStart: isFlute ? 1600 : 1100,
+      envCutoffPeak: isFlute ? 4600 : 4200,
+      envAttack: 0.07,
+      breathGain: isFlute ? 0.055 : 0.02,
+    };
+  }
+
+  // Percusión melódica (campana, marimba, xilófono, vibráfono, kalimba)
+  if (category === 'percusion') {
+    const isMetal = presetKey === 'bell' || presetKey === 'vibraphone';
+    return {
+      family: 'mallet',
+      envCutoffPeak: isMetal ? 9000 : 5200,
+      envCutoffBase: isMetal ? 1400 : 680,
+      envDecay: isMetal ? 0.75 : 0.22,
+      transient: isMetal ? 'tine' : 'hammer',
+      transientGain: 0.22,
+    };
+  }
+
+  // Otras teclas (clavicémbalo, celesta)
+  if (presetKey === 'harpsichord' || presetKey === 'celesta') {
+    return {
+      family: 'piano',
+      envCutoffPeak: 8200,
+      envCutoffBase: 1100,
+      envDecay: 0.42,
+      transient: 'pluck',
+      transientGain: 0.18,
+    };
+  }
+
+  return null;
 }
 
 export function exportStateJson(state) {

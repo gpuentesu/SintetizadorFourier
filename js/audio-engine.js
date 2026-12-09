@@ -141,20 +141,36 @@ export class FourierAudioEngine {
     this.lfoOsc.connect(this.lfoGain);
     this.lfoOsc.start();
 
-    // Ganancia maestra + Analizador FFT / Osciloscopio
+    // Buffer reutilizable de ruido corto para transitorios acústicos (martillo de piano, púa, soplo)
+    const transLen = Math.floor(ctx.sampleRate * 0.25);
+    this.transientNoiseBuf = ctx.createBuffer(1, transLen, ctx.sampleRate);
+    const tData = this.transientNoiseBuf.getChannelData(0);
+    for (let i = 0; i < transLen; i++) {
+      tData[i] = Math.random() * 2 - 1;
+    }
+
+    // Compresor suave anti-saturación + Ganancia maestra + Analizador FFT / Osciloscopio
+    this.compressor = ctx.createDynamicsCompressor();
+    this.compressor.threshold.value = -10;
+    this.compressor.knee.value = 18;
+    this.compressor.ratio.value = 4;
+    this.compressor.attack.value = 0.005;
+    this.compressor.release.value = 0.12;
+
     this.masterGain = ctx.createGain();
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 2048;
     this.analyser.smoothingTimeConstant = 0.78;
 
     // Conexión de la cadena de señal:
-    // voiceBus -> filterNode -> quantizerNode -> channelProcessor -> tremoloGain -> masterGain -> analyser -> destination
+    // voiceBus -> filterNode -> quantizerNode -> channelProcessor -> tremoloGain -> compressor -> masterGain -> analyser -> destination
     this.voiceBus.connect(this.filterNode);
     this.filterNode.connect(this.quantizerNode);
     this.quantizerNode.connect(this.channelProcessor);
     this.channelProcessor.connect(this.tremoloGain);
     this.awgnGain.connect(this.tremoloGain);
-    this.tremoloGain.connect(this.masterGain);
+    this.tremoloGain.connect(this.compressor);
+    this.compressor.connect(this.masterGain);
     this.masterGain.connect(this.analyser);
     this.analyser.connect(ctx.destination);
   }
@@ -441,7 +457,115 @@ export class FourierAudioEngine {
       }
     }
 
-    amNode.connect(envGain);
+    const ac = !useSampler ? s.acoustic : null;
+
+    if (ac && ac.family === 'voice' && Array.isArray(ac.formants) && ac.formants.length >= 2) {
+      // Resonadores de formantes del tracto vocal (F1 y F2) + cuerpo fundamental
+      const dryBody = ctx.createGain();
+      dryBody.gain.value = 0.28;
+      amNode.connect(dryBody);
+      dryBody.connect(envGain);
+
+      ac.formants.forEach((fHz, idx) => {
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(fHz, now);
+        bp.Q.setValueAtTime(ac.formantQ || 5.5, now);
+        const fGain = ctx.createGain();
+        fGain.gain.value = idx === 0 ? 1.15 : 0.85;
+        amNode.connect(bp);
+        bp.connect(fGain);
+        fGain.connect(envGain);
+      });
+    } else if (ac && (ac.family === 'piano' || ac.family === 'plucked' || ac.family === 'mallet')) {
+      // Envolvente de brillo por voz: ataque brillante -> decaimiento cálido natural de cuerda/tecla
+      const vFilter = ctx.createBiquadFilter();
+      vFilter.type = 'lowpass';
+      vFilter.Q.setValueAtTime(ac.family === 'piano' ? 0.7 : 0.9, now);
+      const peakCut = Math.min(15000, Math.max(freq * 5.0, ac.envCutoffPeak || 6000));
+      const baseCut = Math.min(peakCut, Math.max(freq * 1.4, ac.envCutoffBase || 800));
+      const decayT = Math.max(0.08, ac.envDecay || 0.5);
+      vFilter.frequency.setValueAtTime(peakCut, now);
+      vFilter.frequency.exponentialRampToValueAtTime(baseCut, now + decayT);
+
+      amNode.connect(vFilter);
+      vFilter.connect(envGain);
+
+      // Cuerpo cálido de tabla armónica para piano de cola
+      if (ac.subWarmth && ac.subWarmth > 0) {
+        const bodyOsc = ctx.createOscillator();
+        bodyOsc.type = 'sine';
+        bodyOsc.frequency.setValueAtTime(freq, now);
+        const bodyGain = ctx.createGain();
+        bodyGain.gain.setValueAtTime(ac.subWarmth, now);
+        bodyOsc.connect(bodyGain);
+        bodyGain.connect(envGain);
+        bodyOsc.start(now);
+        extraOscs.push(bodyOsc);
+      }
+    } else if (ac && (ac.family === 'brass' || ac.family === 'bowed' || ac.family === 'woodwind')) {
+      // Apertura dinámica de filtro en el ataque (soplo de metal o entrada de arco)
+      const vFilter = ctx.createBiquadFilter();
+      vFilter.type = 'lowpass';
+      vFilter.Q.setValueAtTime(ac.family === 'brass' ? 1.4 : 0.9, now);
+      const startCut = Math.max(250, ac.envCutoffStart || 800);
+      const peakCut = Math.min(14000, Math.max(startCut * 1.4, ac.envCutoffPeak || 4800));
+      const attT = Math.max(0.02, ac.envAttack || 0.06);
+      vFilter.frequency.setValueAtTime(startCut, now);
+      vFilter.frequency.exponentialRampToValueAtTime(peakCut, now + attT);
+
+      amNode.connect(vFilter);
+      vFilter.connect(envGain);
+    } else {
+      amNode.connect(envGain);
+    }
+
+    // Transitorio acústico corto (martillo de fieltro en piano, púa en guitarra, golpe en marimba/campana)
+    if (ac && ac.transient && this.transientNoiseBuf) {
+      const trSrc = ctx.createBufferSource();
+      trSrc.buffer = this.transientNoiseBuf;
+      const trFilter = ctx.createBiquadFilter();
+      trFilter.type = 'bandpass';
+      const trFreq =
+        ac.transient === 'hammer'
+          ? Math.min(2600, Math.max(550, freq * 2.4))
+          : ac.transient === 'tine'
+            ? Math.min(6200, Math.max(1800, freq * 6.5))
+            : Math.min(4400, Math.max(1200, freq * 4.0));
+      trFilter.frequency.setValueAtTime(trFreq, now);
+      trFilter.Q.setValueAtTime(ac.transient === 'hammer' ? 1.2 : 2.0, now);
+
+      const trEnv = ctx.createGain();
+      const trDur = ac.transient === 'hammer' ? 0.026 : 0.018;
+      const trAmp = Math.max(0.02, (ac.transientGain || 0.18) * peakGain);
+      trEnv.gain.setValueAtTime(trAmp, now);
+      trEnv.gain.exponentialRampToValueAtTime(0.0001, now + trDur);
+
+      trSrc.connect(trFilter);
+      trFilter.connect(trEnv);
+      trEnv.connect(this.voiceBus);
+      trSrc.start(now);
+      trSrc.stop(now + trDur + 0.01);
+    }
+
+    // Soplo sutil de aire / arco para flautas, violines y voces
+    if (ac && ac.breathGain && ac.breathGain > 0 && this.transientNoiseBuf) {
+      const brSrc = ctx.createBufferSource();
+      brSrc.buffer = this.transientNoiseBuf;
+      brSrc.loop = true;
+      const brFilter = ctx.createBiquadFilter();
+      brFilter.type = 'bandpass';
+      brFilter.frequency.setValueAtTime(Math.min(4200, Math.max(900, freq * 2.6)), now);
+      brFilter.Q.setValueAtTime(3.2, now);
+      const brGain = ctx.createGain();
+      brGain.gain.setValueAtTime(ac.breathGain, now);
+      brSrc.connect(brFilter);
+      brFilter.connect(brGain);
+      brGain.connect(envGain);
+      brSrc.start(now);
+      extraOscs.push(brSrc);
+    }
+
     envGain.connect(this.voiceBus);
 
     // FM: Δf = β * f_m (en modo oscilador Fourier)

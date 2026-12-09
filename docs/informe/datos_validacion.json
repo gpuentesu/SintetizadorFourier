@@ -109,13 +109,6 @@
    "armonicosActivos": 6
   },
   {
-   "key": "electric_piano",
-   "nombre": "Piano eléctrico",
-   "familia": "teclas",
-   "bits": 1.071,
-   "armonicosActivos": 6
-  },
-  {
    "key": "acoustic_bass",
    "nombre": "Bajo acústico",
    "familia": "cuerdas",
@@ -128,6 +121,13 @@
    "familia": "percusion",
    "bits": 1.195,
    "armonicosActivos": 4
+  },
+  {
+   "key": "electric_piano",
+   "nombre": "Piano eléctrico",
+   "familia": "teclas",
+   "bits": 1.225,
+   "armonicosActivos": 6
   },
   {
    "key": "voice_u",
@@ -179,13 +179,6 @@
    "armonicosActivos": 16
   },
   {
-   "key": "piano",
-   "nombre": "Piano de cola",
-   "familia": "teclas",
-   "bits": 1.86,
-   "armonicosActivos": 11
-  },
-  {
    "key": "clarinet",
    "nombre": "Clarinete",
    "familia": "maderas",
@@ -198,6 +191,13 @@
    "familia": "ondas",
    "bits": 1.952,
    "armonicosActivos": 16
+  },
+  {
+   "key": "piano",
+   "nombre": "Piano de cola",
+   "familia": "teclas",
+   "bits": 1.981,
+   "armonicosActivos": 12
   },
   {
    "key": "french_horn",
