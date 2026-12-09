@@ -1,0 +1,22 @@
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{needspace}
+\usepackage{etoolbox}
+\usepackage{graphicx}
+
+% Evitar lineas huerfanas, viudas y titulos solos al final de pagina
+\widowpenalty=10000
+\clubpenalty=10000
+\displaywidowpenalty=10000
+
+\pretocmd{\section}{\needspace{7\baselineskip}}{}{}
+\pretocmd{\subsection}{\needspace{6\baselineskip}}{}{}
+\pretocmd{\subsubsection}{\needspace{5\baselineskip}}{}{}
+
+% Mantener figuras exactamente en su seccion sin flotar a otra pagina
+\let\origfigure\figure
+\let\endorigfigure\endfigure
+\renewenvironment{figure}[1][H]{\origfigure[H]}{\endorigfigure}
+
+% Limitar altura de imagenes para evitar saltos bruscos de pagina
+\setkeys{Gin}{width=0.92\linewidth,height=0.36\textheight,keepaspectratio}
