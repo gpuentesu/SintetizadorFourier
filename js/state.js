@@ -935,6 +935,7 @@ export function getDefaultAcousticProfile(presetKey, category) {
       envCutoffPeak: presetKey === 'cello' ? 3200 : 5800,
       envAttack: 0.14,
       breathGain: 0.025,
+      subWarmth: presetKey === 'cello' ? 0.18 : 0.12,
     };
   }
 
@@ -948,6 +949,7 @@ export function getDefaultAcousticProfile(presetKey, category) {
       envDecay: isBass ? 0.34 : 0.48,
       transient: 'pluck',
       transientGain: isBass ? 0.16 : 0.2,
+      subWarmth: isBass ? 0.24 : 0.14,
     };
   }
 
@@ -959,6 +961,7 @@ export function getDefaultAcousticProfile(presetKey, category) {
       envCutoffStart: isLow ? 420 : 680,
       envCutoffPeak: isLow ? 2600 : 5400,
       envAttack: isLow ? 0.08 : 0.055,
+      subWarmth: isLow ? 0.2 : 0.12,
     };
   }
 
@@ -971,6 +974,7 @@ export function getDefaultAcousticProfile(presetKey, category) {
       envCutoffPeak: isFlute ? 4600 : 4200,
       envAttack: 0.07,
       breathGain: isFlute ? 0.055 : 0.02,
+      subWarmth: isFlute ? 0.14 : 0.16,
     };
   }
 
@@ -984,6 +988,7 @@ export function getDefaultAcousticProfile(presetKey, category) {
       envDecay: isMetal ? 0.75 : 0.22,
       transient: isMetal ? 'tine' : 'hammer',
       transientGain: 0.22,
+      subWarmth: presetKey === 'bell' ? 0 : 0.14,
     };
   }
 

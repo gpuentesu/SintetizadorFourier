@@ -490,19 +490,6 @@ export class FourierAudioEngine {
 
       amNode.connect(vFilter);
       vFilter.connect(envGain);
-
-      // Cuerpo cálido de tabla armónica para piano de cola
-      if (ac.subWarmth && ac.subWarmth > 0) {
-        const bodyOsc = ctx.createOscillator();
-        bodyOsc.type = 'sine';
-        bodyOsc.frequency.setValueAtTime(freq, now);
-        const bodyGain = ctx.createGain();
-        bodyGain.gain.setValueAtTime(ac.subWarmth, now);
-        bodyOsc.connect(bodyGain);
-        bodyGain.connect(envGain);
-        bodyOsc.start(now);
-        extraOscs.push(bodyOsc);
-      }
     } else if (ac && (ac.family === 'brass' || ac.family === 'bowed' || ac.family === 'woodwind')) {
       // Apertura dinámica de filtro en el ataque (soplo de metal o entrada de arco)
       const vFilter = ctx.createBiquadFilter();
@@ -518,6 +505,19 @@ export class FourierAudioEngine {
       vFilter.connect(envGain);
     } else {
       amNode.connect(envGain);
+    }
+
+    // Cuerpo cálido de resonancia en la fundamental (tabla armónica / caja acústica)
+    if (ac && ac.subWarmth && ac.subWarmth > 0) {
+      const bodyOsc = ctx.createOscillator();
+      bodyOsc.type = 'sine';
+      bodyOsc.frequency.setValueAtTime(freq, now);
+      const bodyGain = ctx.createGain();
+      bodyGain.gain.setValueAtTime(ac.subWarmth, now);
+      bodyOsc.connect(bodyGain);
+      bodyGain.connect(envGain);
+      bodyOsc.start(now);
+      extraOscs.push(bodyOsc);
     }
 
     // Transitorio acústico corto (martillo de fieltro en piano, púa en guitarra, golpe en marimba/campana)
